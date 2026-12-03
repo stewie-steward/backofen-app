@@ -1,0 +1,16 @@
+{
+  "name": "backofen-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backofen-Timer fuer das iPad: Kekse backen, 6 Bleche im Blick.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/unit.test.mjs",
+    "test:e2e": "playwright test",
+    "icons": "python3 scripts/make-icons.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
