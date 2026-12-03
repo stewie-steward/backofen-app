@@ -12,8 +12,8 @@ const IPADS = [
   ['iPad Pro 13"', 1032, 1376],
 ];
 const ORIENT = [['hoch', false], ['quer', true]];
-// Weitere: Android-Tablet und Handy (optional unterstuetzt)
-const EXTRA = [['Android Tablet 10"', 800, 1280], ['Handy', 390, 844]];
+// Weitere: Android-Tablet (optional unterstuetzt). Handys sind bewusst kein Ziel.
+const EXTRA = [['Android Tablet 10"', 800, 1280]];
 
 const cases = [];
 for (const [n, w, h] of [...IPADS, ...EXTRA]) for (const [o, land] of ORIENT) cases.push([`${n} ${o}`, land ? h : w, land ? w : h]);
