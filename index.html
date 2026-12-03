@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Backofen</title>
+  <meta name="description" content="Backofen-Timer: Bleche und Kekse im Blick behalten.">
+  <meta name="theme-color" content="#1c1410">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Backofen">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Backofen</h1>
+    <span id="clock" class="clock" aria-label="Uhrzeit"></span>
+    <button id="btn-settings" class="icon-btn" aria-label="Einstellungen">&#9881; Einstellungen</button>
+  </header>
+
+  <main class="oven" id="oven" aria-label="Backofen">
+    <div class="rack-area" id="racks"></div>
+  </main>
+
+  <!-- Sortenwahl beim Start -->
+  <dialog id="dlg-pick">
+    <form method="dialog" class="dlg">
+      <h2 id="pick-title">Fach starten</h2>
+      <div class="pick-grid" id="pick-grid"></div>
+      <div class="dlg-actions"><button value="cancel" class="btn">Abbrechen</button></div>
+    </form>
+  </dialog>
+
+  <!-- Laufendes Fach -->
+  <dialog id="dlg-slot">
+    <form method="dialog" class="dlg">
+      <h2 id="slot-title">Fach</h2>
+      <p id="slot-info" class="muted"></p>
+      <div class="dlg-actions col">
+        <button value="remove" class="btn primary" id="slot-remove">Blech rausgenommen</button>
+        <button value="restart" class="btn" id="slot-restart">Timer neu starten</button>
+        <button value="cancel" class="btn">Schließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Einstellungen -->
+  <dialog id="dlg-settings">
+    <div class="dlg wide">
+      <h2>Einstellungen</h2>
+
+      <section>
+        <h3>Anzahl Fächer</h3>
+        <div class="stepper">
+          <button class="btn" id="slots-minus" aria-label="Weniger Fächer">&minus;</button>
+          <output id="slots-count">6</output>
+          <button class="btn" id="slots-plus" aria-label="Mehr Fächer">+</button>
+        </div>
+      </section>
+
+      <section>
+        <h3>Bild vom Backrohr</h3>
+        <p class="muted">Foto der Ofen-Vorderseite oder Innenansicht. Das Bild bleibt nur auf diesem Gerät.</p>
+        <div class="row">
+          <label class="btn file">Bild wählen<input type="file" id="image-file" accept="image/*"></label>
+          <button class="btn" id="image-reset">Standardbild</button>
+        </div>
+        <label class="range">Fächer-Bereich oben <output id="top-val"></output>
+          <input type="range" id="area-top" min="0" max="40" step="1"></label>
+        <label class="range">Fächer-Bereich unten <output id="bottom-val"></output>
+          <input type="range" id="area-bottom" min="0" max="40" step="1"></label>
+      </section>
+
+      <section>
+        <h3>Keksliste</h3>
+        <ul id="cookie-list" class="cookie-list"></ul>
+        <form id="cookie-add" class="cookie-row add">
+          <input id="new-name" type="text" placeholder="Neue Sorte" aria-label="Name der neuen Sorte" required maxlength="40">
+          <label class="dur"><input id="new-min" type="number" min="0" max="999" value="10" inputmode="numeric" aria-label="Minuten"> min</label>
+          <label class="dur"><input id="new-sec" type="number" min="0" max="59" value="0" inputmode="numeric" aria-label="Sekunden"> s</label>
+          <button class="btn primary" type="submit">Hinzufügen</button>
+        </form>
+      </section>
+
+      <section>
+        <label class="check"><input type="checkbox" id="sound"> Signalton und Vibration, wenn ein Blech fertig ist</label>
+      </section>
+
+      <div class="dlg-actions"><button class="btn primary" id="settings-close">Fertig</button></div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
