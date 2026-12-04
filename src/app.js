@@ -75,7 +75,8 @@ function tick() {
       name.append(slot.name || 'Ohne Sorte');
       if (status === 'done') {
         const s = document.createElement('small');
-        s.textContent = 'FERTIG – Blech rausnehmen';
+        s.append('FERTIG');
+        const more = document.createElement('span'); more.className = 'lbl-long'; more.textContent = ' – Blech rausnehmen'; s.append(more);
         name.append(s);
       }
       const e = L.formatTime(L.elapsedSeconds(slot, now));

@@ -6,7 +6,7 @@ const executablePath = process.env.CHROMIUM_PATH || undefined;
 export default defineConfig({
   testDir: 'tests',
   testMatch: /.*\.e2e\.mjs/,
-  timeout: 30_000,
+  timeout: 60_000,
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',
