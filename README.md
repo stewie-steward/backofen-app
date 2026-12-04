@@ -8,6 +8,8 @@ Alles laeuft im Browser, gespeichert wird im Browserstore (localStorage), kein S
 ## Benutzung
 - Auf ein freies Fach tippen, Sorte waehlen: die Uhr laeuft. Anzeige `00:01:15 (00:05:00)` = bisher (Gesamtdauer der Sorte).
 - Ist die Dauer erreicht, wird das Fach rot, es piept und vibriert (wenn aktiviert); die Zeit zaehlt weiter.
+- Rechts neben der Zeit: **-** und **+** verschieben die Laufzeit um 1 Minute (nur bei laufenden Faechern).
+- Ton: wiederholt sich alle 8 s (max. 6x), bis man das Fach antippt. Einstellungen, "Ton testen" prueft Lautstaerke/Stummschaltung.
 - Auf ein laufendes Fach tippen: "Blech rausgenommen" oder "Timer neu starten".
 - Einstellungen: Anzahl Faecher, eigenes Backrohr-Bild (mit Bereichsreglern, damit die Faecher zu den Schienen passen), Keksliste mit Dauer.
 - Timer ueberleben Neuladen und Schliessen der App (es wird die Startzeit gespeichert).

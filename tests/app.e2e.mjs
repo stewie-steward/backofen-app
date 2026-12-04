@@ -99,3 +99,109 @@ test('Manifest und Icons sind erreichbar', async ({ request }) => {
   for (const i of m.icons) expect((await request.get('/' + i.src)).ok()).toBeTruthy();
   expect((await request.get('/icons/apple-touch-icon.png')).ok()).toBeTruthy();
 });
+
+// ---- Ton: Browser-Audio ist im Test nicht hoerbar, deshalb werden Audio-APIs ersetzt und Aufrufe gezaehlt.
+const AUDIO_STUB = () => {
+  window.__audio = { plays: 0, resumes: 0, ctxState: 'suspended' };
+  window.Audio = class { constructor() { this.muted = false; this.volume = 1; this.currentTime = 0; }
+    play() { if (!this.muted) window.__audio.plays++; return Promise.resolve(); } pause() {} };
+  window.AudioContext = class { constructor() { this.currentTime = 0; this.destination = {}; }
+    get state() { return window.__audio.ctxState; }
+    resume() { window.__audio.resumes++; window.__audio.ctxState = 'running'; return Promise.resolve(); }
+    createBuffer() { return {}; }
+    createBufferSource() { return { connect() {}, start() {} }; }
+    createOscillator() { return { frequency: {}, connect() {}, start() {}, stop() {} }; }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };
+};
+const plays = (page) => page.evaluate(() => window.__audio.plays);
+
+test('Ton: Alarm beim Erreichen der Dauer, wiederholt sich, Antippen quittiert', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click(); // 10 min
+  await page.clock.runFor(9 * 60_000);
+  expect(await plays(page)).toBe(0);
+  await page.clock.runFor(61_000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  expect(await plays(page)).toBe(1);
+  await page.clock.runFor(8_500);
+  expect(await plays(page)).toBe(2);
+  await slot(page, 1).locator('.slot-main').click(); // quittieren
+  await page.getByRole('button', { name: 'Schließen' }).click();
+  await page.clock.runFor(30_000);
+  expect(await plays(page)).toBe(2);
+});
+
+test('Ton: nach Reload ohne Fach-Tipp klingt der Alarm, sobald irgendwo getippt wurde', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click();
+  await page.reload();
+  await expect(page.locator('#sound-hint')).toBeVisible(); // Ton noch gesperrt
+  await page.mouse.click(5, 5); // irgendeine Beruehrung entsperrt
+  await expect(page.locator('#sound-hint')).toBeHidden();
+  expect(await page.evaluate(() => window.__audio.resumes)).toBeGreaterThan(0);
+  await page.clock.runFor(10 * 60_000 + 2000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  expect(await plays(page)).toBeGreaterThanOrEqual(1);
+});
+
+test('Ton testen in den Einstellungen spielt den Alarm', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await page.locator('#sound-test').click();
+  expect(await plays(page)).toBe(1);
+});
+
+test('Ton aus: kein Alarm', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await page.locator('#sound').uncheck();
+  await page.locator('#settings-close').click();
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click();
+  await page.clock.runFor(10 * 60_000 + 1000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  expect(await plays(page)).toBe(0);
+});
+
+test('Ohne Sorte steht zuerst und ueber die ganze Breite', async ({ page }) => {
+  await slot(page, 1).locator('.slot-main').click();
+  const first = page.locator('#pick-grid .btn').first();
+  await expect(first).toContainText('Ohne Sorte');
+  const [g, f, second] = await Promise.all([
+    page.locator('#pick-grid').boundingBox(), first.boundingBox(), page.locator('#pick-grid .btn').nth(1).boundingBox(),
+  ]);
+  expect(f.width).toBeGreaterThan(g.width - 2);
+  expect(second.y).toBeGreaterThanOrEqual(f.y + f.height);
+});
+
+test('+ und - verschieben die Laufzeit um 1 Minute, nur bei laufenden Faechern sichtbar', async ({ page }) => {
+  await expect(slot(page, 1).locator('.adj')).toBeHidden();
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click(); // 10 min
+  await page.clock.runFor(5000);
+  await expect(slot(page, 1).locator('.adj')).toBeVisible();
+  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:01:05(00:10:00)');
+  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
+  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:00(00:10:00)'); // nie negativ
+  await expect(page.locator('#dlg-slot')).not.toHaveAttribute('open', '');
+});
+
+test('+ auf ein fertiges Fach loest keinen neuen Alarm aus', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click();
+  await page.clock.runFor(10 * 60_000 + 1000);
+  expect(await plays(page)).toBe(1);
+  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
+  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
+  expect(await plays(page)).toBe(1);
+});

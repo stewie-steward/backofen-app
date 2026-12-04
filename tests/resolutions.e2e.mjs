@@ -43,7 +43,8 @@ for (const [name, w, h] of cases) {
           const t = s.querySelector('.time'); const nm = s.querySelector('.name');
           return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height,
             timeClipped: t.scrollWidth > t.clientWidth + 1, timeRight: r(t).right, slotRight: b.right,
-            timeLeft: r(t).left, nameRight: r(nm).right };
+            timeLeft: r(t).left, nameRight: r(nm).right,
+            adj: [...s.querySelectorAll('.adj-btn')].filter((x) => x.offsetParent).map((x) => { const q = r(x); return { l: q.left, r: q.right, t: q.top, b: q.bottom, w: q.width, h: q.height }; }) };
         }),
         btn: r(document.getElementById('btn-settings')),
       };
@@ -60,6 +61,18 @@ for (const [name, w, h] of cases) {
       expect(s.timeRight).toBeLessThanOrEqual(s.slotRight + 1);
       expect(s.timeLeft, 'Zeit ueberlappt Namen nicht').toBeGreaterThanOrEqual(s.nameRight - 1);
     }
+    // laufende Faecher (0,1): + und - rechts neben der Zeit, im Bild, gross genug, ohne Ueberlappung
+    for (const s of m.slots.slice(0, 2)) {
+      expect(s.adj).toHaveLength(2);
+      for (const a of s.adj) {
+        expect(a.w).toBeGreaterThanOrEqual(44); expect(a.h).toBeGreaterThanOrEqual(36);
+        expect(a.l, 'Knopf rechts von der Zeit').toBeGreaterThanOrEqual(s.timeRight - 1);
+        expect(a.r).toBeLessThanOrEqual(s.slotRight + 1); expect(a.r).toBeLessThanOrEqual(w);
+        expect(a.t).toBeGreaterThanOrEqual(s.top - 1); expect(a.b).toBeLessThanOrEqual(s.bottom + 1);
+      }
+      expect(s.adj[1].l).toBeGreaterThanOrEqual(s.adj[0].r - 1);
+    }
+    for (const s of m.slots.slice(2)) expect(s.adj).toHaveLength(0);
     expect(m.btn.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: `test-results/screens/${name.replace(/[^\w]+/g, '_')}.png` });
 

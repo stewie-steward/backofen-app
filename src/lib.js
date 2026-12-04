@@ -141,3 +141,14 @@ export function updateCookie(state, id, patch) {
 export function removeCookie(state, id) {
   return { ...state, cookies: state.cookies.filter((c) => c.id !== id) };
 }
+
+export const ADJUST_STEP = 60; // Sekunden pro Druck auf + / -
+
+/** Verschiebt die Laufzeit eines laufenden Fachs: delta > 0 = mehr Zeit vergangen, < 0 = weniger. Nie unter 0 s. */
+export function adjustSlot(state, index, deltaSeconds, now) {
+  const slot = state.slots[index];
+  if (!slot || !isRunning(slot)) return state;
+  const slots = state.slots.slice();
+  slots[index] = { ...slot, startedAt: Math.min(now, slot.startedAt - deltaSeconds * 1000) };
+  return { ...state, slots };
+}
