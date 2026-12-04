@@ -128,3 +128,6 @@ input[type=text], input[type=number] {
 }
 input[type=number] { width: 78px; }
 .dur { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.sound-list { display: grid; gap: 4px; margin: 6px 0 10px; }
+.sound-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1.05rem; }
+.sound-opt input { width: 26px; height: 26px; flex: none; }

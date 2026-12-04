@@ -1,3 +1,4 @@
+import { DEFAULT_SOUND, isSoundId } from './sounds.js';
 // Reine Logik ohne DOM: gut testbar.
 export const MIN_SLOTS = 1;
 export const MAX_SLOTS = 12;
@@ -38,6 +39,7 @@ export function defaultState() {
     areaTop: 8,      // Prozent der Bildhoehe, in dem die Faecher beginnen
     areaBottom: 8,   // Prozent Abstand unten
     sound: true,
+    soundId: DEFAULT_SOUND,
     hasImage: false,
   };
 }
@@ -72,6 +74,7 @@ export function normalize(input) {
     areaTop: clamp(Number.isFinite(s.areaTop) ? s.areaTop : base.areaTop, 0, 40),
     areaBottom: clamp(Number.isFinite(s.areaBottom) ? s.areaBottom : base.areaBottom, 0, 40),
     sound: s.sound !== false,
+    soundId: isSoundId(s.soundId) ? s.soundId : DEFAULT_SOUND,
     hasImage: s.hasImage === true,
   };
 }
@@ -150,5 +153,18 @@ export function adjustSlot(state, index, deltaSeconds, now) {
   if (!slot || !isRunning(slot)) return state;
   const slots = state.slots.slice();
   slots[index] = { ...slot, startedAt: Math.min(now, slot.startedAt - deltaSeconds * 1000) };
+  return { ...state, slots };
+}
+
+export const MIN_TOTAL = 60; // kuerzeste Gesamtdauer (Soll), auf die man mit - kommt
+
+/** Die Taste - / + eines Fachs: Mit Sorte aendert sie das Soll (Gesamtdauer, nie unter 1 Minute),
+ *  ohne Sorte gibt es kein Soll und sie verschiebt das Ist wie adjustSlot. Ein leeres Fach bleibt unveraendert. */
+export function adjustTimer(state, index, deltaSeconds, now) {
+  const slot = state.slots[index];
+  if (!slot || !isRunning(slot)) return state;
+  if (slot.total == null) return adjustSlot(state, index, deltaSeconds, now);
+  const slots = state.slots.slice();
+  slots[index] = { ...slot, total: Math.max(MIN_TOTAL, slot.total + deltaSeconds) };
   return { ...state, slots };
 }

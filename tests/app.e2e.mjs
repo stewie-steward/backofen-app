@@ -180,28 +180,59 @@ test('Ohne Sorte steht zuerst und ueber die ganze Breite', async ({ page }) => {
   expect(second.y).toBeGreaterThanOrEqual(f.y + f.height);
 });
 
-test('+ und - verschieben die Laufzeit um 1 Minute, nur bei laufenden Faechern sichtbar', async ({ page }) => {
+test('+ und - aendern bei einer Sorte das Soll (Gesamtdauer), das Ist bleibt', async ({ page }) => {
   await expect(slot(page, 1).locator('.adj')).toBeHidden();
   await slot(page, 1).locator('.slot-main').click();
   await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click(); // 10 min
   await page.clock.runFor(5000);
   await expect(slot(page, 1).locator('.adj')).toBeVisible();
-  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:01:05(00:10:00)');
-  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
-  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:00(00:10:00)'); // nie negativ
+  await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute länger' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:11:00)');
+  for (let i = 0; i < 3; i++) await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute kürzer' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:08:00)');
+  for (let i = 0; i < 10; i++) await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute kürzer' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:01:00)'); // Soll nie unter 1 Minute
   await expect(page.locator('#dlg-slot')).not.toHaveAttribute('open', '');
 });
 
-test('+ auf ein fertiges Fach loest keinen neuen Alarm aus', async ({ page }) => {
+test('Ohne Sorte: + und - aendern das Ist (es gibt kein Soll), nie unter 0', async ({ page }) => {
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Ohne Sorte' }).click();
+  await page.clock.runFor(5000);
+  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:01:05');
+  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
+  await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
+  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:00');
+});
+
+test('+ auf ein fertiges Fach verlaengert das Soll: nicht mehr fertig, am Ende neuer Alarm', async ({ page }) => {
   await page.addInitScript(AUDIO_STUB);
   await page.goto('/');
   await slot(page, 1).locator('.slot-main').click();
-  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click(); // 10 min
   await page.clock.runFor(10 * 60_000 + 1000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
   expect(await plays(page)).toBe(1);
-  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
-  await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
+  await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute länger' }).click();
+  await expect(slot(page, 1)).toHaveClass(/running/);
+  await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute länger' }).click();
   expect(await plays(page)).toBe(1);
+  await page.clock.runFor(2 * 60_000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  expect(await plays(page)).toBe(2);
+});
+
+test('Alarmton waehlbar: 5 Toene, Auswahl spielt Vorschau und bleibt nach Reload', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await expect(page.locator('#sound-list input[type=radio]')).toHaveCount(5);
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('klassisch');
+  await page.locator('#sound-list label', { hasText: 'Jingle Bells' }).click();
+  expect(await plays(page)).toBe(1); // Vorschau
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('jinglebells');
+  await page.reload();
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('jinglebells');
 });
