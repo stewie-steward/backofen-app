@@ -19,8 +19,8 @@
   <header class="bar">
     <h1>Backofen</h1>
     <span id="clock" class="clock" aria-label="Uhrzeit"></span>
-    <button id="sound-hint" class="icon-btn hint" hidden>&#128276; Tippen, um den Ton zu aktivieren</button>
-    <button id="btn-settings" class="icon-btn" aria-label="Einstellungen">&#9881; Einstellungen</button>
+    <button id="sound-hint" class="icon-btn hint" hidden>&#128276; <span class="lbl-long">Tippen, um den Ton zu aktivieren</span><span class="lbl-short">Ton an</span></button>
+    <button id="btn-settings" class="icon-btn" aria-label="Einstellungen">&#9881;<span class="lbl-long"> Einstellungen</span></button>
   </header>
 
   <main class="oven" id="oven" aria-label="Backofen">
@@ -95,7 +95,7 @@
         <p class="muted">Kein Ton? Lautstärke am iPad prüfen und den Stummschalter bzw. die Stummschaltung im Kontrollzentrum ausschalten.</p>
       </section>
 
-      <div class="dlg-actions"><button class="btn primary" id="settings-close">Fertig</button></div>
+      <div class="dlg-actions sticky"><button class="btn primary" id="settings-close">Fertig</button></div>
     </div>
   </dialog>
 

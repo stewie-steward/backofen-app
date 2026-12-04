@@ -131,3 +131,65 @@ input[type=number] { width: 78px; }
 .sound-list { display: grid; gap: 4px; margin: 6px 0 10px; }
 .sound-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1.05rem; }
 .sound-opt input { width: 26px; height: 26px; flex: none; }
+
+/* ---------- Handy (iPhone / Android-Handy) ---------- */
+.lbl-short { display: none; }
+.dlg-actions.sticky { position: sticky; bottom: 0; background: var(--panel); padding-top: 10px; margin-top: 4px; box-shadow: 0 -8px 8px -4px var(--panel); }
+dialog { overflow: auto; overscroll-behavior: contain; }
+.pick-grid .btn.no-cookie { grid-column: 1 / -1; }
+
+/* Schmale Faecher (Handy und iPad hochkant): Nummer + Name oben, Zeit gross darunter */
+@container (max-width: 760px) and (min-height: 56px) {
+  .slot-main { grid-template-columns: auto 1fr; grid-template-areas: "num name" "time time"; gap: 0 clamp(8px, 2cqw, 14px); align-content: center; }
+  .slot .num { grid-area: num; width: clamp(28px, 28cqh, 52px); height: clamp(28px, 28cqh, 52px); font-size: clamp(15px, 14cqh, 26px); }
+  .slot .name { grid-area: name; font-size: clamp(14px, 22cqh, 26px); }
+  .slot .name small { font-size: clamp(12px, 12cqh, 16px); }
+  .slot .time { grid-area: time; text-align: left; font-size: clamp(20px, min(32cqh, 8.5cqw), 48px); margin-top: 2px; }
+  .slot.empty .time { font-size: clamp(14px, min(22cqh, 5cqw), 24px); margin-top: 0; }
+  .adj { gap: 6px; padding-right: 6px; }
+  .adj-btn { width: 44px; height: clamp(40px, 64cqh, 56px); }
+}
+@container (min-width: 440px) and (max-width: 760px) and (min-height: 56px) { .adj-btn { width: clamp(52px, 10cqw, 64px); } }
+/* Niedrige Faecher: Zusatzzeile weglassen */
+@container (max-height: 62px) { .slot .name small { display: none; } }
+
+@media (max-width: 600px) {
+  .lbl-long { display: none; }
+  .lbl-short { display: inline; }
+  .bar { height: 50px; padding: 0 12px; gap: 8px; }
+  .bar h1 { font-size: 20px; }
+  .clock { font-size: 18px; }
+  .icon-btn { padding: 0 12px; }
+  .oven { margin: 0 6px 6px; border-radius: 16px; }
+  .rack-area { left: 2.5%; right: 2.5%; gap: 5px; }
+  dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); border-radius: 16px; }
+  dialog.wide-dlg, #dlg-settings { width: calc(100vw - 16px); }
+  .dlg { padding: 16px; gap: 12px; }
+  .dlg h2 { font-size: 21px; }
+  .pick-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pick-grid .btn { min-height: 60px; padding: 0 12px; }
+  .cookie-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px 8px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .cookie-row > input[type=text] { grid-column: 1 / -1; width: 100%; }
+  .cookie-row .dur input { width: 100%; min-width: 0; }
+  .cookie-row .dur { min-width: 0; }
+  .cookie-row.add > .btn { grid-column: 1 / -1; }
+  .cookie-row.add { border-bottom: 0; }
+  .cookie-row .btn { padding: 0 12px; }
+  .range input { flex: 1 1 100%; }
+}
+
+/* Handy quer: wenig Hoehe */
+@media (max-height: 500px) {
+  .bar { height: 42px; }
+  .bar h1 { font-size: 18px; }
+  .icon-btn { min-height: 38px; }
+  .oven { margin: 0 6px 6px; border-radius: 14px; }
+  .rack-area { top: calc(var(--area-top, 8%) * .4); bottom: calc(var(--area-bottom, 8%) * .4); gap: 4px; }
+  .slot { border-width: 1px; border-radius: 10px; }
+  .dlg { padding: 14px; gap: 10px; }
+  .dlg h2 { font-size: 19px; }
+  .pick-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .pick-grid .btn { min-height: 52px; }
+  .pick-grid .btn.no-cookie { min-height: 56px; }
+  dialog { max-height: calc(100dvh - 12px); }
+}
