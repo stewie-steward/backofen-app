@@ -104,3 +104,27 @@ test('Keksliste: add, update, remove', () => {
   st = L.removeCookie(st, added.id);
   assert.equal(st.cookies.length, n);
 });
+
+test('adjustSlot: + addiert, - zieht ab, nie unter 0 s, leeres Fach unveraendert', () => {
+  const now = 1_000_000;
+  let st = L.startSlot(L.defaultState(), 0, { name: 'X', duration: 600 }, now - 75_000);
+  st = L.adjustSlot(st, 0, 60, now);
+  assert.equal(L.elapsedSeconds(st.slots[0], now), 135);
+  st = L.adjustSlot(st, 0, -60, now);
+  assert.equal(L.elapsedSeconds(st.slots[0], now), 75);
+  st = L.adjustSlot(st, 0, -600, now);
+  assert.equal(L.elapsedSeconds(st.slots[0], now), 0);
+  assert.ok(st.slots[0].startedAt <= now);
+  assert.equal(L.adjustSlot(st, 3, 60, now), st);
+  assert.equal(st.slots[0].total, 600);
+});
+
+test('adjustSlot kann ein Fach auf fertig schieben und zurueck', () => {
+  const now = 1_000_000;
+  let st = L.startSlot(L.defaultState(), 0, { name: 'X', duration: 120 }, now - 90_000);
+  assert.equal(L.slotStatus(st.slots[0], now), 'running');
+  st = L.adjustSlot(st, 0, 60, now);
+  assert.equal(L.slotStatus(st.slots[0], now), 'done');
+  st = L.adjustSlot(st, 0, -60, now);
+  assert.equal(L.slotStatus(st.slots[0], now), 'running');
+});

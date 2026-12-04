@@ -1,11 +1,14 @@
 import * as L from './lib.js';
+import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 let state = L.defaultState();
 let imageData = null;
-const notified = new Set(); // "index:startedAt" der Faecher, die schon gepiept haben
+const alerts = new Map(); // Fachindex -> { count, nextAt } fuer fertige Faecher (Alarm wiederholt sich, bis quittiert)
+const ALERT_REPEATS = 6;      // so oft piept ein fertiges Fach insgesamt
+const ALERT_EVERY_MS = 8000;
 let wakeLock = null;
-let audioCtx = null;
+const sound = createSound();
 
 /* ---------- Speicher (Browserstore) ---------- */
 function load() {
@@ -37,13 +40,16 @@ function render() {
   const racks = $('racks');
   racks.textContent = '';
   state.slots.forEach((slot, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
+    const b = document.createElement('div');
     b.className = 'slot';
     b.dataset.i = i;
-    b.innerHTML = '<span class="num"></span><span class="name"></span><span class="time"></span><span class="bar-fill"></span>';
+    b.innerHTML = '<button type="button" class="slot-main"><span class="num"></span><span class="name"></span><span class="time"></span></button>' +
+      '<div class="adj"><button type="button" class="adj-btn minus" aria-label="1 Minute weniger">\u2212</button>' +
+      '<button type="button" class="adj-btn plus" aria-label="1 Minute mehr">+</button></div><span class="bar-fill"></span>';
     b.querySelector('.num').textContent = i + 1;
-    b.addEventListener('click', () => onSlotClick(i));
+    b.querySelector('.slot-main').addEventListener('click', () => onSlotClick(i));
+    b.querySelector('.minus').addEventListener('click', () => adjust(i, -L.ADJUST_STEP));
+    b.querySelector('.plus').addEventListener('click', () => adjust(i, L.ADJUST_STEP));
     racks.appendChild(b);
   });
   tick();
@@ -80,50 +86,46 @@ function tick() {
         time.append(t);
       }
     }
-    el.setAttribute('aria-label', `Fach ${i + 1}: ${status === 'empty' ? 'frei' : `${slot.name || 'Ohne Sorte'}, ${L.displayText(slot, now)}`}`);
+    el.querySelector('.slot-main').setAttribute('aria-label', `Fach ${i + 1}: ${status === 'empty' ? 'frei' : `${slot.name || 'Ohne Sorte'}, ${L.displayText(slot, now)}`}`);
     el.querySelector('.bar-fill').style.width = `${Math.round(L.progress(slot, now) * 100)}%`;
     el.dataset.status = status;
-    if (status === 'done') alertDone(i, slot);
+    handleAlert(i, status, now);
   });
+  $('sound-hint').hidden = !(state.sound && !sound.isUnlocked());
 }
 
-function alertDone(i, slot) {
-  const key = `${i}:${slot.startedAt}`;
-  if (notified.has(key)) return;
-  notified.add(key);
-  if (!state.sound || justLoaded) return;
-  beep();
+/* Alarm: einmal beim Erreichen der Dauer, dann alle 8 s, bis das Fach angetippt wird (max. 6x). */
+function handleAlert(i, status, now) {
+  if (status !== 'done') { alerts.delete(i); return; }
+  let a = alerts.get(i);
+  if (!a) {
+    a = { count: justLoaded ? ALERT_REPEATS : 0, nextAt: now }; // beim Start schon fertige Faecher nicht melden
+    alerts.set(i, a);
+  }
+  if (a.count >= ALERT_REPEATS || now < a.nextAt) return;
+  a.count++; a.nextAt = now + ALERT_EVERY_MS;
+  if (!state.sound) return;
+  sound.play();
   try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch { /* egal */ }
 }
-let justLoaded = true; // beim Start schon fertige Faecher nicht erneut melden
+function silence(i) { const a = alerts.get(i); if (a) a.count = ALERT_REPEATS; }
 
-function beep() {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    for (let k = 0; k < 3; k++) {
-      const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
-      const t = audioCtx.currentTime + k * 0.35;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.start(t); o.stop(t + 0.3);
-    }
-  } catch { /* kein Audio */ }
+function adjust(i, deltaSeconds) {
+  sound.unlock();
+  update(L.adjustSlot(state, i, deltaSeconds, Date.now()));
 }
+
+let justLoaded = true; // beim Start schon fertige Faecher nicht erneut melden
 
 /* ---------- Interaktion ---------- */
 let pickIndex = -1;
 let slotIndex = -1;
 
 function onSlotClick(i) {
-  unlockAudio();
+  silence(i);
   const slot = state.slots[i];
   if (!L.isRunning(slot)) openPicker(i); else openSlotDialog(i);
 }
-function unlockAudio() {
-  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume && audioCtx.resume(); } catch { /* */ }
-}
-
 function openPicker(i) {
   pickIndex = i;
   $('pick-title').textContent = `Fach ${i + 1} starten`;
@@ -139,9 +141,10 @@ function openPicker(i) {
       update(L.startSlot(state, pickIndex, cookie, Date.now()));
     });
     grid.append(b);
+    return b;
   };
+  mk('Ohne Sorte', 'nur Stoppuhr', null).classList.add('no-cookie');
   state.cookies.forEach((c) => mk(c.name, L.formatTime(c.duration), c));
-  mk('Ohne Sorte', 'nur Stoppuhr', null);
   $('dlg-pick').showModal();
 }
 
@@ -156,7 +159,7 @@ function openSlotDialog(i) {
 $('dlg-slot').addEventListener('close', () => {
   const v = $('dlg-slot').returnValue;
   if (v === 'remove') update(L.clearSlot(state, slotIndex));
-  else if (v === 'restart') { notified.delete(`${slotIndex}:${state.slots[slotIndex].startedAt}`); update(L.restartSlot(state, slotIndex, Date.now())); }
+  else if (v === 'restart') { update(L.restartSlot(state, slotIndex, Date.now())); }
   $('dlg-slot').returnValue = '';
 });
 
@@ -207,7 +210,8 @@ $('slots-plus').addEventListener('click', () => changeSlots(1));
 
 $('area-top').addEventListener('input', (e) => { state.areaTop = Number(e.target.value); $('top-val').textContent = `${state.areaTop}%`; save(); applyOvenLayout(); });
 $('area-bottom').addEventListener('input', (e) => { state.areaBottom = Number(e.target.value); $('bottom-val').textContent = `${state.areaBottom}%`; save(); applyOvenLayout(); });
-$('sound').addEventListener('change', (e) => { state.sound = e.target.checked; save(); });
+$('sound').addEventListener('change', (e) => { state.sound = e.target.checked; save(); tick(); });
+$('sound-test').addEventListener('click', () => { sound.unlock(); sound.play(); try { navigator.vibrate && navigator.vibrate(200); } catch { /* egal */ } });
 
 $('cookie-add').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -254,6 +258,9 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
 document.addEventListener('click', keepAwake, { once: true });
+// Ton bei jeder Beruehrung (neu) entsperren: Browser sperren ihn nach Display-Aus oder App-Wechsel wieder.
+['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { sound.unlock(); tick(); }, { capture: true, passive: true }));
+$('sound-hint').addEventListener('click', () => sound.unlock());
 
 load();
 render();
