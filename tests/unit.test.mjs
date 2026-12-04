@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/lib.js';
+import * as S from '../src/sounds.js';
 
 test('formatTime', () => {
   assert.equal(L.formatTime(0), '00:00:00');
@@ -127,4 +128,62 @@ test('adjustSlot kann ein Fach auf fertig schieben und zurueck', () => {
   assert.equal(L.slotStatus(st.slots[0], now), 'done');
   st = L.adjustSlot(st, 0, -60, now);
   assert.equal(L.slotStatus(st.slots[0], now), 'running');
+});
+
+test('adjustTimer: mit Sorte aendert es das Soll (min. 60 s), Ist bleibt', () => {
+  const now = 1_000_000;
+  let st = L.startSlot(L.defaultState(), 0, { name: 'X', duration: 600 }, now - 5000);
+  st = L.adjustTimer(st, 0, 60, now);
+  assert.equal(st.slots[0].total, 660);
+  assert.equal(L.elapsedSeconds(st.slots[0], now), 5);
+  st = L.adjustTimer(st, 0, -60, now); st = L.adjustTimer(st, 0, -60, now);
+  assert.equal(st.slots[0].total, 540);
+  st = L.adjustTimer(st, 0, -6000, now);
+  assert.equal(st.slots[0].total, 60);
+});
+
+test('adjustTimer: ohne Sorte aendert es das Ist, leeres Fach bleibt', () => {
+  const now = 1_000_000;
+  let st = L.startSlot(L.defaultState(), 0, null, now - 5000);
+  st = L.adjustTimer(st, 0, 60, now);
+  assert.equal(L.elapsedSeconds(st.slots[0], now), 65);
+  assert.equal(st.slots[0].total, null);
+  assert.equal(L.adjustTimer(st, 3, 60, now), st);
+});
+
+test('adjustTimer: Soll verlaengern macht ein fertiges Fach wieder laufend', () => {
+  const now = 1_000_000;
+  let st = L.startSlot(L.defaultState(), 0, { name: 'X', duration: 120 }, now - 130_000);
+  assert.equal(L.slotStatus(st.slots[0], now), 'done');
+  st = L.adjustTimer(st, 0, 60, now);
+  assert.equal(L.slotStatus(st.slots[0], now), 'running');
+});
+
+test('soundId: Standard klassisch, unbekannte Werte werden repariert, gueltige bleiben', () => {
+  assert.equal(L.defaultState().soundId, 'klassisch');
+  assert.equal(L.normalize({ soundId: 'gibtsnicht' }).soundId, 'klassisch');
+  assert.equal(L.normalize({}).soundId, 'klassisch');
+  assert.equal(L.normalize({ soundId: 'kuckuck' }).soundId, 'kuckuck');
+});
+
+test('Alarmtoene: 5 Stueck, jeder hoerbar, 1-8 s lang, nicht uebersteuert, gueltiges WAV', () => {
+  assert.equal(S.SOUNDS.length, 5);
+  assert.equal(new Set(S.soundIds()).size, 5);
+  assert.ok(S.soundIds().includes('klassisch'));
+  assert.ok(S.SOUNDS.filter((x) => x.theme).length >= 2);
+  const sums = new Set();
+  for (const id of S.soundIds()) {
+    const x = S.synthesize(id, 22050);
+    const secs = x.length / 22050;
+    assert.ok(secs >= 1 && secs <= 8, `${id}: ${secs}s`);
+    let peak = 0; let sum = 0;
+    for (const v of x) { peak = Math.max(peak, Math.abs(v)); sum += Math.abs(v); }
+    assert.ok(peak > 0.5 && peak <= 0.9, `${id}: Spitze ${peak}`);
+    assert.ok(sum / x.length > 0.02, `${id}: zu leise im Mittel`);
+    sums.add(sum.toFixed(1));
+    const wav = S.toWav(x, 22050);
+    assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF');
+    assert.equal(wav.length, 44 + x.length * 2);
+  }
+  assert.equal(sums.size, 5); // alle klingen verschieden
 });

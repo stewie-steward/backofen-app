@@ -1,5 +1,6 @@
 import * as L from './lib.js';
 import { createSound } from './sound.js';
+import { SOUNDS } from './sounds.js';
 
 const $ = (id) => document.getElementById(id);
 let state = L.defaultState();
@@ -87,6 +88,9 @@ function tick() {
       }
     }
     el.querySelector('.slot-main').setAttribute('aria-label', `Fach ${i + 1}: ${status === 'empty' ? 'frei' : `${slot.name || 'Ohne Sorte'}, ${L.displayText(slot, now)}`}`);
+    const planned = status !== 'empty' && slot.total != null; // mit Sorte: +/- aendert das Soll
+    el.querySelector('.minus').setAttribute('aria-label', planned ? 'Gesamtdauer 1 Minute kürzer' : '1 Minute weniger');
+    el.querySelector('.plus').setAttribute('aria-label', planned ? 'Gesamtdauer 1 Minute länger' : '1 Minute mehr');
     el.querySelector('.bar-fill').style.width = `${Math.round(L.progress(slot, now) * 100)}%`;
     el.dataset.status = status;
     handleAlert(i, status, now);
@@ -112,7 +116,7 @@ function silence(i) { const a = alerts.get(i); if (a) a.count = ALERT_REPEATS; }
 
 function adjust(i, deltaSeconds) {
   sound.unlock();
-  update(L.adjustSlot(state, i, deltaSeconds, Date.now()));
+  update(L.adjustTimer(state, i, deltaSeconds, Date.now()));
 }
 
 let justLoaded = true; // beim Start schon fertige Faecher nicht erneut melden
@@ -169,6 +173,18 @@ function renderSettings() {
   $('area-top').value = state.areaTop; $('top-val').textContent = `${state.areaTop}%`;
   $('area-bottom').value = state.areaBottom; $('bottom-val').textContent = `${state.areaBottom}%`;
   $('sound').checked = state.sound;
+  const list = $('sound-list');
+  list.textContent = '';
+  SOUNDS.forEach((x) => {
+    const lab = document.createElement('label');
+    lab.className = 'sound-opt';
+    const r = Object.assign(document.createElement('input'), { type: 'radio', name: 'sound-id', value: x.id, checked: x.id === state.soundId });
+    r.addEventListener('change', () => {
+      state.soundId = x.id; save(); sound.setSound(x.id); sound.unlock(); sound.play();
+    });
+    lab.append(r, ` ${x.name}`);
+    list.append(lab);
+  });
   const ul = $('cookie-list');
   ul.textContent = '';
   state.cookies.forEach((c) => {
@@ -263,6 +279,7 @@ document.addEventListener('click', keepAwake, { once: true });
 $('sound-hint').addEventListener('click', () => sound.unlock());
 
 load();
+sound.setSound(state.soundId);
 render();
 justLoaded = false;
 setInterval(tick, 250);

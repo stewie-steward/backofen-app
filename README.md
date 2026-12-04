@@ -8,7 +8,8 @@ Alles laeuft im Browser, gespeichert wird im Browserstore (localStorage), kein S
 ## Benutzung
 - Auf ein freies Fach tippen, Sorte waehlen: die Uhr laeuft. Anzeige `00:01:15 (00:05:00)` = bisher (Gesamtdauer der Sorte).
 - Ist die Dauer erreicht, wird das Fach rot, es piept und vibriert (wenn aktiviert); die Zeit zaehlt weiter.
-- Rechts neben der Zeit: **-** und **+** verschieben die Laufzeit um 1 Minute (nur bei laufenden Faechern).
+- Rechts neben der Zeit: **-** und **+** aendern bei einer Sorte das Soll (Gesamtdauer in Klammern) um 1 Minute, mindestens 1 Minute; die Ist-Zeit bleibt. Bei "Ohne Sorte" (kein Soll) verschieben sie die Ist-Zeit. Nur bei laufenden Faechern sichtbar.
+- Alarmton waehlbar in den Einstellungen (5 Toene: Klassisch, Jingle Bells, Stille Nacht als Spieluhr, Tuerklingel, Kuckuck), alle werden im Browser synthetisiert (keine Audiodateien).
 - Ton: wiederholt sich alle 8 s (max. 6x), bis man das Fach antippt. Einstellungen, "Ton testen" prueft Lautstaerke/Stummschaltung.
 - Auf ein laufendes Fach tippen: "Blech rausgenommen" oder "Timer neu starten".
 - Einstellungen: Anzahl Faecher, eigenes Backrohr-Bild (mit Bereichsreglern, damit die Faecher zu den Schienen passen), Keksliste mit Dauer.
