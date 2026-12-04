@@ -187,11 +187,12 @@ test('+ und - aendern bei einer Sorte das Soll (Gesamtdauer), das Ist bleibt', a
   await page.clock.runFor(5000);
   await expect(slot(page, 1).locator('.adj')).toBeVisible();
   await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute länger' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:11:00)');
+  await expect(slot(page, 1).locator('.time .tot')).toHaveText('(00:11:00)');
   for (let i = 0; i < 3; i++) await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute kürzer' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:08:00)');
+  await expect(slot(page, 1).locator('.time .tot')).toHaveText('(00:08:00)');
   for (let i = 0; i < 10; i++) await slot(page, 1).getByRole('button', { name: 'Gesamtdauer 1 Minute kürzer' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:05(00:01:00)'); // Soll nie unter 1 Minute
+  await expect(slot(page, 1).locator('.time .tot')).toHaveText('(00:01:00)'); // Soll nie unter 1 Minute
+  await expect(slot(page, 1).locator('.time')).toContainText(/^00:00:\d\d/); // Ist ist unveraendert unter 1 Minute (Uhr laeuft im Test mit)
   await expect(page.locator('#dlg-slot')).not.toHaveAttribute('open', '');
 });
 
@@ -200,10 +201,10 @@ test('Ohne Sorte: + und - aendern das Ist (es gibt kein Soll), nie unter 0', asy
   await page.locator('#pick-grid .btn', { hasText: 'Ohne Sorte' }).click();
   await page.clock.runFor(5000);
   await slot(page, 1).getByRole('button', { name: '1 Minute mehr' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:01:05');
+  await expect(slot(page, 1).locator('.time')).toHaveText(/^00:01:\d\d$/);
   await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
   await slot(page, 1).getByRole('button', { name: '1 Minute weniger' }).click();
-  await expect(slot(page, 1).locator('.time')).toHaveText('00:00:00');
+  await expect(slot(page, 1).locator('.time')).toHaveText(/^00:00:0\d$/);
 });
 
 test('+ auf ein fertiges Fach verlaengert das Soll: nicht mehr fertig, am Ende neuer Alarm', async ({ page }) => {
