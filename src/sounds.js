@@ -25,13 +25,13 @@ const q = 0.26; // Achtel/Viertel-Grundschlag fuer Jingle Bells
 const s = 0.26; // Stille Nacht: Achtel
 
 export const SOUNDS = [
-  { id: 'klassisch', name: 'Klassisch (3 Piepser)', theme: false,
-    notes: [0, 1, 2].map((k) => ({ f: 880, t: k * 0.35, d: 0.28, timbre: 'beep' })) },
   { id: 'jinglebells', name: 'Jingle Bells (Weihnachten)', theme: true,
     notes: seq('bell', [
       [N.E5, q], [N.E5, q], [N.E5, 2 * q], [N.E5, q], [N.E5, q], [N.E5, 2 * q],
       [N.E5, q], [N.G5, q], [N.C5, 1.5 * q], [N.D5, 0.5 * q], [N.E5, 3 * q],
     ]) },
+  { id: 'klassisch', name: 'Klassisch (3 Piepser)', theme: false,
+    notes: [0, 1, 2].map((k) => ({ f: 880, t: k * 0.35, d: 0.28, timbre: 'beep' })) },
   { id: 'stillenacht', name: 'Stille Nacht (Spieluhr)', theme: true,
     notes: seq('musicbox', [
       [N.G5, 1.5 * s], [N.A5, 0.5 * s], [N.G5, s], [N.E5, 3 * s],
@@ -45,7 +45,7 @@ export const SOUNDS = [
     notes: [0, 1, 2].flatMap((k) => seq('cuckoo', [[N.G5, 0.24], [N.E5, 0.34]], k * 0.9)) },
 ];
 
-export const DEFAULT_SOUND = 'klassisch';
+export const DEFAULT_SOUND = SOUNDS[0].id; // der erste Ton der Liste ist der Standard (Jingle Bells)
 export const soundIds = () => SOUNDS.map((x) => x.id);
 export const isSoundId = (id) => SOUNDS.some((x) => x.id === id);
 
@@ -95,5 +95,13 @@ export function wavDataUri(id, rate = 22050) {
   const bytes = toWav(synthesize(id, rate), rate);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+
+/** Kurze Stille (0,1 s). Damit wird das Audio-Element beim Entsperren "aufgewaermt", ohne dass je ein Alarmton anklingen kann. */
+export function silentWavUri(rate = 8000) {
+  const bytes = toWav(new Float32Array(Math.round(rate * 0.1)), rate);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return `data:audio/wav;base64,${btoa(bin)}`;
 }

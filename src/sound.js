@@ -1,11 +1,14 @@
-import { wavDataUri, synthesize, DEFAULT_SOUND } from './sounds.js';
+import { wavDataUri, silentWavUri, synthesize, DEFAULT_SOUND } from './sounds.js';
 
 // Signalton: Web Audio plus <audio>-Fallback (letzteres wird vom iOS-Stummschalter nicht blockiert).
 // Browser erlauben Ton erst nach einer Beruehrung und sperren ihn nach Unterbrechungen (Display aus, App im Hintergrund)
 // wieder. Deshalb wird bei JEDER Beruehrung neu entsperrt, nicht nur einmal.
+// Das Entsperren ist lautlos: Das Audio-Element spielt dabei nur eine Sekunde Stille (nie den Alarm), und ein Alarm,
+// der noch nicht klingen durfte, wird nicht aufgeschoben und beim ersten Antippen nachgeholt (er wiederholt sich ohnehin).
 
 export function createSound() {
   let ctx = null; let el = null; let unlocked = false; let primed = false; let soundId = DEFAULT_SOUND;
+  let elSound = null; // welcher Alarm gerade als Quelle des Elements gesetzt ist (null = Stille)
   const listeners = new Set();
   const emit = () => listeners.forEach((f) => f(unlocked));
 
@@ -16,8 +19,19 @@ export function createSound() {
     return ctx;
   }
   function getEl() {
-    if (!el) { try { el = new Audio(wavDataUri(soundId)); el.preload = 'auto'; } catch { el = null; } }
+    if (!el) { try { el = new Audio(silentWavUri()); el.preload = 'auto'; } catch { el = null; } }
     return el;
+  }
+  /** Setzt den gewaehlten Alarm als Quelle des (bereits entsperrten) Elements. */
+  function useAlarm() {
+    if (!el || elSound === soundId) return;
+    try { el.src = wavDataUri(soundId); el.load && el.load(); elSound = soundId; } catch { /* */ }
+  }
+
+  /** Zurueck auf Stille als Quelle, damit ein spaeterer Entsperr-Versuch nie den Alarm anspielt. */
+  function silence() {
+    if (!el || elSound === null) return;
+    try { el.src = silentWavUri(); el.load && el.load(); elSound = null; } catch { /* */ }
   }
 
   /** In einer Beruehrung aufrufen: entsperrt Web Audio und das Audio-Element. */
@@ -33,10 +47,14 @@ export function createSound() {
     if (a && !primed) {
       primed = true;
       try {
-        a.muted = true;
+        a.muted = true; // doppelt gesichert: stumm UND nur Stille als Quelle
         const p = a.play();
-        const done = () => { try { a.pause(); a.currentTime = 0; } catch { /* */ } a.muted = false; };
-        if (p && p.then) p.then(done, () => { a.muted = false; }); else done();
+        const done = () => {
+          if (elSound === null) { try { a.pause(); a.currentTime = 0; } catch { /* */ } } // nicht, falls inzwischen der Alarm laeuft
+          a.muted = false;
+          useAlarm();
+        };
+        if (p && p.then) p.then(done, () => { a.muted = false; primed = false; silence(); }); else done();
       } catch { /* */ }
     }
     if (!unlocked) { unlocked = true; emit(); }
@@ -52,7 +70,8 @@ export function createSound() {
       const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination); src.start(0);
     };
     try {
-      if (c.state === 'running') go(); else if (c.resume) c.resume().then(go, () => {});
+      if (c.state !== 'running') return false; // gesperrt: lieber stumm als beim ersten Antippen zeitversetzt losgehen
+      go();
       return true;
     } catch { return false; }
   }
@@ -61,16 +80,18 @@ export function createSound() {
   function setSound(id) {
     if (id === soundId) return;
     soundId = id;
-    if (el) { try { el.src = wavDataUri(soundId); el.load && el.load(); } catch { /* */ } }
+    if (el && elSound !== null) useAlarm(); // erst nach dem Entsperren (vorher spielt das Element nur Stille)
   }
 
   /** Spielt den Alarm. Bevorzugt das Audio-Element (stummschalter-fest), sonst Web Audio. */
   function play() {
-    const a = getEl();
+    const a = primed ? getEl() : null; // das Element erst nach dem Entsperren (lautlos) benutzen, nie vorher mit dem Alarm anfassen
     let viaEl = false;
     if (a) {
       try {
-        a.muted = false; a.volume = 1; a.currentTime = 0;
+        a.muted = false; a.volume = 1;
+        useAlarm();
+        a.currentTime = 0;
         const p = a.play();
         viaEl = true;
         if (p && p.catch) p.catch(() => { beepWebAudio(); });
