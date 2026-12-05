@@ -7,6 +7,9 @@
   --ok: #3ddc84;
   --done: #ff4d4d;
   --line: #4a3a30;
+  --on-accent: #2a1604;      /* Schrift auf Akzentflaechen */
+  --on-accent-sub: #5a3410;
+  --slot-bg: rgba(20, 12, 8, .62);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
@@ -31,9 +34,9 @@ body {
   border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   font: inherit; font-size: 17px; cursor: pointer;
 }
-.btn.primary { background: var(--accent); color: #2a1604; border-color: var(--accent); font-weight: 600; }
-.pick-grid .btn.no-cookie { grid-column: 1 / -1; min-height: 72px; align-items: center; text-align: center; background: var(--accent); color: #2a1604; border-color: var(--accent); font-weight: 700; font-size: 20px; }
-.pick-grid .btn.no-cookie small { color: #5a3410; }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.pick-grid .btn.no-cookie { grid-column: 1 / -1; min-height: 72px; align-items: center; text-align: center; background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; font-size: 20px; }
+.pick-grid .btn.no-cookie small { color: var(--on-accent-sub); }
 .icon-btn.hint[hidden] { display: none; }
 .icon-btn.hint { border-color: var(--accent); color: var(--accent); }
 .btn:active, .icon-btn:active { filter: brightness(1.2); }
@@ -56,7 +59,7 @@ body {
   display: flex; align-items: stretch;
   color: var(--ink);
   border: 2px solid rgba(255,255,255,.18); border-radius: 12px;
-  background: rgba(20, 12, 8, .62); backdrop-filter: blur(2px);
+  background: var(--slot-bg); backdrop-filter: blur(2px);
 }
 .slot-main {
   flex: 1 1 auto; min-width: 0;
@@ -71,7 +74,7 @@ body {
   border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.14); color: var(--ink);
   font: inherit; font-size: clamp(20px, 40cqh, 30px); font-weight: 700; line-height: 1; cursor: pointer; padding: 0;
 }
-.adj-btn:active { background: var(--accent); color: #2a1604; }
+.adj-btn:active { background: var(--accent); color: var(--on-accent); }
 .slot .num {
   width: clamp(26px, 52cqh, 52px); height: clamp(26px, 52cqh, 52px); border-radius: 50%;
   display: grid; place-items: center; font-weight: 700; font-size: clamp(14px, 28cqh, 26px);
@@ -124,7 +127,7 @@ section { border-top: 1px solid var(--line); padding-top: 14px; }
 .cookie-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cookie-row input[type=text] { flex: 1 1 160px; min-width: 0; }
 input[type=text], input[type=number], textarea {
-  min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: #1c1410;
+  min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
   color: var(--ink); font: inherit; font-size: 17px; padding: 0 12px; -webkit-user-select: text; user-select: text;
 }
 input[type=number] { width: 78px; }
@@ -198,3 +201,18 @@ dialog { overflow: auto; overscroll-behavior: contain; }
   .pick-grid .btn.no-cookie { min-height: 56px; }
   dialog { max-height: calc(100dvh - 12px); }
 }
+
+/* ---------- Farbton-Einstellung ---------- */
+.hue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+.hue-row input[type=range] {
+  flex: 1 1 220px; min-height: 44px; -webkit-appearance: none; appearance: none; border-radius: 12px; height: 28px; border: 1px solid var(--line);
+  background: linear-gradient(90deg, hsl(0 90% 55%), hsl(60 90% 55%), hsl(120 80% 45%), hsl(180 80% 45%), hsl(240 85% 60%), hsl(300 80% 55%), hsl(360 90% 55%));
+}
+.hue-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); }
+.hue-row input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); }
+.swatch { width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 50%; border: 3px solid var(--line); cursor: pointer; }
+.swatch[aria-pressed="true"] { border-color: var(--ink); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.check.sub { margin-left: 0; }
+.check input:disabled + span, .check:has(input:disabled) { opacity: .55; }
+.sound-list.off, .row.off { opacity: .5; }

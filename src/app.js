@@ -109,14 +109,13 @@ function handleAlert(i, status, now) {
   }
   if (a.count >= ALERT_REPEATS || now < a.nextAt) return;
   a.count++; a.nextAt = now + ALERT_EVERY_MS;
-  if (!state.sound) return;
-  sound.play();
-  try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch { /* egal */ }
+  if (state.sound) sound.play();
+  if (state.vibrate) vibrate([300, 150, 300]);
 }
+function vibrate(pattern) { try { navigator.vibrate && navigator.vibrate(pattern); } catch { /* egal */ } }
 function silence(i) { const a = alerts.get(i); if (a) a.count = ALERT_REPEATS; }
 
 function adjust(i, deltaSeconds) {
-  sound.unlock();
   update(L.adjustTimer(state, i, deltaSeconds, Date.now()));
 }
 
@@ -174,6 +173,13 @@ function renderSettings() {
   $('area-top').value = state.areaTop; $('top-val').textContent = `${state.areaTop}%`;
   $('area-bottom').value = state.areaBottom; $('bottom-val').textContent = `${state.areaBottom}%`;
   $('sound').checked = state.sound;
+  $('vibrate').checked = state.vibrate;
+  const canVibrate = typeof navigator.vibrate === 'function';
+  $('vibrate').disabled = !canVibrate;
+  $('vibrate-note').hidden = canVibrate;
+  $('vibrate-test').hidden = !canVibrate;
+  renderSoundOptions();
+  renderTheme();
   const list = $('sound-list');
   list.textContent = '';
   SOUNDS.forEach((x) => {
@@ -183,6 +189,7 @@ function renderSettings() {
     r.addEventListener('change', () => {
       state.soundId = x.id; save(); sound.setSound(x.id); sound.unlock(); sound.play();
     });
+    r.disabled = !state.sound;
     lab.append(r, ` ${x.name}`);
     list.append(lab);
   });
@@ -227,8 +234,55 @@ $('slots-plus').addEventListener('click', () => changeSlots(1));
 
 $('area-top').addEventListener('input', (e) => { state.areaTop = Number(e.target.value); $('top-val').textContent = `${state.areaTop}%`; save(); applyOvenLayout(); });
 $('area-bottom').addEventListener('input', (e) => { state.areaBottom = Number(e.target.value); $('bottom-val').textContent = `${state.areaBottom}%`; save(); applyOvenLayout(); });
-$('sound').addEventListener('change', (e) => { state.sound = e.target.checked; save(); tick(); });
-$('sound-test').addEventListener('click', () => { sound.unlock(); sound.play(); try { navigator.vibrate && navigator.vibrate(200); } catch { /* egal */ } });
+function renderSoundOptions() {
+  document.querySelectorAll('#sound-list input').forEach((r) => { r.disabled = !state.sound; });
+  $('sound-test').disabled = !state.sound;
+  $('sound-list').classList.toggle('off', !state.sound);
+  $('sound-extra').hidden = !state.sound;
+}
+// Ton aus: kein Audio-Zugriff mehr (siehe sound.js), damit z.B. Spotify nicht unterbrochen wird.
+$('sound').addEventListener('change', (e) => {
+  state.sound = e.target.checked; save();
+  sound.setEnabled(state.sound);
+  if (state.sound) sound.unlock(); // der Klick auf den Schalter ist die Beruehrung, die den Ton wieder freigibt
+  renderSoundOptions(); tick();
+});
+$('vibrate').addEventListener('change', (e) => { state.vibrate = e.target.checked; save(); if (state.vibrate) vibrate(200); });
+$('sound-test').addEventListener('click', () => { if (!state.sound) return; sound.unlock(); sound.play(); });
+$('vibrate-test').addEventListener('click', () => vibrate([300, 150, 300]));
+
+/* ---------- Farbschema ---------- */
+const THEME_KEY = `${L.STORAGE_KEY}/theme`; // fertige Farbwerte, damit index.html sie vor dem ersten Zeichnen setzen kann
+const THEME_VARS = ['--bg', '--panel', '--line', '--ink', '--muted', '--accent', '--on-accent', '--on-accent-sub', '--slot-bg'];
+const SWATCHES = [['Orange', 30], ['Gold', 48], ['Grün', 135], ['Türkis', 180], ['Blau', 215], ['Violett', 280], ['Pink', 330]];
+function applyTheme() {
+  const colors = L.themeColors(state.hue);
+  const root = document.documentElement;
+  THEME_VARS.forEach((v) => (colors ? root.style.setProperty(v, colors[v]) : root.style.removeProperty(v)));
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.setAttribute('content', colors ? colors['--bg'] : '#1c1410');
+  try { if (colors) localStorage.setItem(THEME_KEY, JSON.stringify(colors)); else localStorage.removeItem(THEME_KEY); } catch { /* */ }
+}
+function setHue(h) { state.hue = L.normalizeHue(h); save(); applyTheme(); renderTheme(); }
+function renderTheme() {
+  const cur = state.hue == null ? L.DEFAULT_HUE : state.hue;
+  $('hue').value = cur;
+  $('hue-val').textContent = state.hue == null ? 'Orange (Standard)' : `${state.hue}°`;
+  $('hue-reset').disabled = state.hue == null;
+  document.querySelectorAll('#swatches .swatch').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.hue) === cur && (state.hue != null || cur === L.DEFAULT_HUE))));
+}
+$('hue').addEventListener('input', (e) => setHue(Number(e.target.value)));
+$('hue-reset').addEventListener('click', () => setHue(null));
+(() => {
+  const box = $('swatches');
+  SWATCHES.forEach(([name, h]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'swatch'; b.dataset.hue = h; b.title = name; b.setAttribute('aria-label', `Farbe ${name}`);
+    b.style.background = L.themeColors(h)['--accent'];
+    b.addEventListener('click', () => setHue(h === L.DEFAULT_HUE ? null : h));
+    box.append(b);
+  });
+})();
 
 /* ---------- Export / Import der Keksliste ---------- */
 function ioMessage(text, isErr = false) { const m = $('io-msg'); m.textContent = text; m.classList.toggle('err', isErr); }
@@ -314,11 +368,13 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
 document.addEventListener('click', keepAwake, { once: true });
 // Ton bei jeder Beruehrung (neu) entsperren: Browser sperren ihn nach Display-Aus oder App-Wechsel wieder.
-['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { sound.unlock(); tick(); }, { capture: true, passive: true }));
-$('sound-hint').addEventListener('click', () => sound.unlock());
+['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (state.sound) sound.unlock(); tick(); }, { capture: true, passive: true }));
+$('sound-hint').addEventListener('click', () => { if (state.sound) sound.unlock(); });
 
 load();
+sound.setEnabled(state.sound);
 sound.setSound(state.soundId);
+applyTheme();
 render();
 justLoaded = false;
 setInterval(tick, 250);

@@ -14,6 +14,8 @@ Alles laeuft im Browser, gespeichert wird im Browserstore (localStorage), kein S
 - Auf ein laufendes Fach tippen: "Blech rausgenommen" oder "Timer neu starten".
 - Einstellungen: Anzahl Faecher, eigenes Backrohr-Bild (mit Bereichsreglern, damit die Faecher zu den Schienen passen), Keksliste mit Dauer.
 - Keksliste exportieren/importieren (Einstellungen, Keksliste): "Exportieren" kopiert Sorten und Dauer als JSON in die Zwischenablage (`{"app":"backofen","version":1,"cookies":[{"name":"Lebkuchen","duration":900}]}`, Dauer in Sekunden). "Importieren" liest das JSON aus dem Textfeld bzw. (bei leerem Feld) aus der Zwischenablage; alles ausser dem JSON wird ignoriert; die Liste wird nach Rueckfrage ersetzt. Ohne gueltiges JSON bleibt alles unveraendert.
+- Signalton und Vibration sind getrennte Schalter (Einstellungen). **Ton aus** heisst: Die Seite greift gar nicht auf Audio zu (kein AudioContext, kein Audio-Element, keine Audio-Sitzung; beim Ausschalten wird alles freigegeben), damit z. B. Spotify im Hintergrund nicht unterbrochen wird. Vibration gibt es nur, wo der Browser sie kann (nicht in Safari auf iPad/iPhone; dort ist der Schalter gesperrt und mit Hinweis versehen).
+- Farbschema (Einstellungen): Farbvorschlaege oder Regler fuer den Farbton, Standard ist Orange. Rot (fertig) und Gruen bleiben Signalfarben. Die Schrift auf Akzentflaechen hat bei jedem Farbton Kontrast 7 oder mehr (Unit-Test ueber alle 360 Farbtoene). App-Symbol und Manifest bleiben orange.
 - Der Ton wird beim Laden und beim ersten Antippen nur lautlos entsperrt (kein Alarmton ausser bei einem fertigen Blech oder "Ton testen"/Ton-Auswahl).
 - Timer ueberleben Neuladen und Schliessen der App (es wird die Startzeit gespeichert).
 
