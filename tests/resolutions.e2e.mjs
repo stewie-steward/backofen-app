@@ -66,7 +66,7 @@ for (const [name, w, h] of cases) {
     });
     expect(m.overflowX, 'kein horizontales Scrollen').toBe(false);
     expect(m.overflowY, 'kein vertikales Scrollen').toBe(false);
-    expect(m.slots).toHaveLength(6);
+    expect(m.slots).toHaveLength(4);
     for (const s of m.slots) {
       expect(s.top).toBeGreaterThanOrEqual(0);
       expect(s.bottom).toBeLessThanOrEqual(h);

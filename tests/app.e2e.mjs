@@ -7,9 +7,9 @@ test.beforeEach(async ({ page }) => {
 
 const slot = (page, n) => page.locator(`.slot[data-i="${n - 1}"]`);
 
-test('startet mit 6 freien Faechern', async ({ page }) => {
-  await expect(page.locator('.slot')).toHaveCount(6);
-  await expect(page.locator('.slot.empty')).toHaveCount(6);
+test('startet mit 4 freien Faechern', async ({ page }) => {
+  await expect(page.locator('.slot')).toHaveCount(4);
+  await expect(page.locator('.slot.empty')).toHaveCount(4);
 });
 
 test('Klick startet Timer, Anzeige 00:01:15 (00:05:00)', async ({ page }) => {
@@ -61,9 +61,9 @@ test('Fachanzahl einstellbar', async ({ page }) => {
   await page.getByRole('button', { name: 'Mehr Fächer' }).click();
   await page.getByRole('button', { name: 'Mehr Fächer' }).click();
   await page.locator('#settings-close').click();
-  await expect(page.locator('.slot')).toHaveCount(8);
+  await expect(page.locator('.slot')).toHaveCount(6);
   await page.getByRole('button', { name: /Einstellungen/ }).click();
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Weniger Fächer' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Weniger Fächer' }).click();
   await page.locator('#settings-close').click();
   await expect(page.locator('.slot')).toHaveCount(3);
 });
@@ -101,15 +101,24 @@ test('Manifest und Icons sind erreichbar', async ({ request }) => {
 });
 
 // ---- Ton: Browser-Audio ist im Test nicht hoerbar, deshalb werden Audio-APIs ersetzt und Aufrufe gezaehlt.
+// Gezaehlt wird, was man hoeren koennte: `plays` = Alarm-Wiedergaben des Audio-Elements (nicht stumm), `loud` = jede Wiedergabe
+// des Alarms (auch stumm geschaltete: iOS laesst die manchmal durch), `buffers` = Web-Audio-Wiedergaben laenger als 1 Sample.
+// Wie im echten Browser lehnt play() ab, solange noch nie getippt wurde (Autoplay-Sperre).
 const AUDIO_STUB = () => {
-  window.__audio = { plays: 0, resumes: 0, ctxState: 'suspended' };
-  window.Audio = class { constructor() { this.muted = false; this.volume = 1; this.currentTime = 0; }
-    play() { if (!this.muted) window.__audio.plays++; return Promise.resolve(); } pause() {} };
+  window.__audio = { plays: 0, loud: 0, buffers: 0, resumes: 0, touched: false, ctxState: 'suspended' };
+  window.addEventListener('pointerdown', () => { window.__audio.touched = true; }, true);
+  window.Audio = class { constructor(src) { this.src = src || ''; this.muted = false; this.volume = 1; this.currentTime = 0; }
+    play() {
+      if (!window.__audio.touched) return Promise.reject(new Error('NotAllowedError'));
+      if (this.src.length > 5000) { window.__audio.loud++; if (!this.muted) window.__audio.plays++; }
+      return Promise.resolve();
+    }
+    pause() {} load() {} };
   window.AudioContext = class { constructor() { this.currentTime = 0; this.destination = {}; }
     get state() { return window.__audio.ctxState; }
-    resume() { window.__audio.resumes++; window.__audio.ctxState = 'running'; return Promise.resolve(); }
-    createBuffer() { return {}; }
-    createBufferSource() { return { connect() {}, start() {} }; }
+    resume() { window.__audio.resumes++; if (window.__audio.touched) window.__audio.ctxState = 'running'; return Promise.resolve(); }
+    createBuffer(c, n) { return { length: n }; }
+    createBufferSource() { const o = { connect() {}, start() { if (o.buffer && o.buffer.length > 1 && window.__audio.ctxState === 'running') window.__audio.buffers++; } }; return o; }
     createOscillator() { return { frequency: {}, connect() {}, start() {}, stop() {} }; }
     createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };
 };
@@ -229,11 +238,160 @@ test('Alarmton waehlbar: 5 Toene, Auswahl spielt Vorschau und bleibt nach Reload
   await page.goto('/');
   await page.getByRole('button', { name: /Einstellungen/ }).click();
   await expect(page.locator('#sound-list input[type=radio]')).toHaveCount(5);
-  await expect(page.locator('#sound-list input:checked')).toHaveValue('klassisch');
-  await page.locator('#sound-list label', { hasText: 'Jingle Bells' }).click();
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('jinglebells'); // Standard
+  await expect(page.locator('#sound-list input').first()).toHaveValue('jinglebells'); // und steht an erster Stelle
+  expect(await plays(page)).toBe(0);
+  await page.locator('#sound-list label', { hasText: 'Kuckuck' }).click();
   expect(await plays(page)).toBe(1); // Vorschau
-  await expect(page.locator('#sound-list input:checked')).toHaveValue('jinglebells');
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('kuckuck');
   await page.reload();
   await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('kuckuck');
+});
+
+// ---- Kein Ton ohne Anlass (Fehler: beim Laden / beim Entsperren erklang ein Ton)
+const silent = async (page, msg) => {
+  const a = await page.evaluate(() => window.__audio);
+  expect(a.loud, `${msg}: Alarm-Wiedergaben`).toBe(0);
+  expect(a.plays, `${msg}: hoerbare Wiedergaben`).toBe(0);
+  expect(a.buffers, `${msg}: Web-Audio-Wiedergaben`).toBe(0);
+};
+
+test('Kein Ton beim Laden und beim ersten Antippen irgendwo', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await page.clock.runFor(2000);
+  await silent(page, 'nach dem Laden');
+  await page.locator('h1').click(); // neutrale Beruehrung entsperrt lautlos
+  await page.clock.runFor(2000);
+  await expect(page.locator('#sound-hint')).toBeHidden();
+  await silent(page, 'nach Antippen der Ueberschrift');
+  await page.reload();
+  await page.mouse.click(5, 5);
+  await page.clock.runFor(1000);
+  await silent(page, 'nach Reload und Antippen');
+});
+
+test('Kein Ton nach Reload mit schon fertigem Fach (auch nicht beim ersten Antippen)', async ({ page }) => {
+  await page.addInitScript(AUDIO_STUB);
+  await page.goto('/');
+  await slot(page, 1).locator('.slot-main').click();
+  await page.locator('#pick-grid .btn', { hasText: 'Butterplätzchen' }).click();
+  await page.clock.runFor(11 * 60_000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  await page.evaluate(() => { window.__audio.loud = 0; window.__audio.plays = 0; window.__audio.buffers = 0; });
+  await page.reload();
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  await page.evaluate(() => { window.__audio.touched = false; }); // wie frisch geladen: noch nie getippt
+  await page.clock.runFor(1000);
+  await page.locator('h1').click();
+  await page.clock.runFor(1000);
+  await silent(page, 'Reload mit fertigem Fach');
+});
+
+test('Alarm, der vor dem ersten Antippen faellig war, wird nicht beim Antippen nachgeholt', async ({ page }) => {
+  const start = new Date('2026-12-03T12:00:00').getTime() - 9 * 60_000 - 50_000; // laeuft seit 9:50 von 10:00
+  await page.addInitScript(AUDIO_STUB);
+  await page.addInitScript((t) => { if (!localStorage.getItem('backofen-app/v1')) localStorage.setItem('backofen-app/v1',
+    JSON.stringify({ version: 2, slotCount: 4, slots: [{ name: 'Butterplätzchen', total: 600, startedAt: t }, {}, {}, {}] })); }, start);
+  await page.goto('/');
+  await expect(slot(page, 1)).toHaveClass(/running/);
+  await page.clock.runFor(15_000);
+  await expect(slot(page, 1)).toHaveClass(/done/);
+  await silent(page, 'Alarm ohne vorheriges Antippen (Ton noch gesperrt)');
+  await page.locator('h1').click();
+  await silent(page, 'direkt nach dem ersten Antippen');
+  await page.clock.runFor(8500); // der Alarm wiederholt sich regulaer und klingt jetzt
+  expect(await plays(page)).toBeGreaterThanOrEqual(1);
+});
+
+// ---- Export / Import der Keksliste
+test.describe('Export / Import', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const open = (page) => page.getByRole('button', { name: /Einstellungen/ }).click();
+  const names = (page) => page.locator('#cookie-list li input[type=text]').evaluateAll((els) => els.map((e) => e.value));
+  const GREETING = 'Hallo Stefan, hier meine Rezepte! [wichtig] ';
+  const IMPORT = { app: 'backofen', version: 1, cookies: [{ name: 'Spritzgebäck', duration: 540 }, { name: 'Nussecken', duration: 1500 }] };
+
+  test('Export kopiert die Keksliste als JSON in die Zwischenablage', async ({ page }) => {
+    await open(page);
+    await page.locator('#cookies-export').click();
+    await expect(page.locator('#io-msg')).toContainText('6 Sorten in die Zwischenablage kopiert');
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    const json = JSON.parse(clip);
+    expect(json.cookies).toHaveLength(6);
+    expect(json.cookies[0]).toEqual({ name: 'Vanillekipferl', duration: 720 });
+    expect(await page.locator('#io-text').inputValue()).toBe(clip);
+  });
+
+  test('Import aus der Zwischenablage: Text drumherum wird ignoriert, Liste wird uebernommen und bleibt nach Reload', async ({ page }) => {
+    await open(page);
+    await page.evaluate((t) => navigator.clipboard.writeText(t), `${GREETING}${JSON.stringify(IMPORT)} Gruss, Opa }{`);
+    page.once('dialog', (d) => d.accept());
+    await page.locator('#cookies-import').click();
+    await expect(page.locator('#io-msg')).toContainText('2 Sorten importiert');
+    expect(await names(page)).toEqual(['Spritzgebäck', 'Nussecken']);
+    await page.reload();
+    await open(page);
+    expect(await names(page)).toEqual(['Spritzgebäck', 'Nussecken']);
+    await page.locator('#settings-close').click();
+    await slot(page, 1).locator('.slot-main').click();
+    await expect(page.locator('#pick-grid .btn', { hasText: 'Nussecken' })).toContainText('00:25:00');
+  });
+
+  test('Import aus dem Textfeld (Fallback ohne Zwischenablage)', async ({ page }) => {
+    await open(page);
+    await page.locator('#io-text').fill('```json\n' + JSON.stringify(IMPORT.cookies) + '\n```');
+    page.once('dialog', (d) => d.accept());
+    await page.locator('#cookies-import').click();
+    expect(await names(page)).toEqual(['Spritzgebäck', 'Nussecken']);
+  });
+
+  test('Kein JSON: Meldung, nichts geaendert', async ({ page }) => {
+    await open(page);
+    await page.locator('#io-text').fill('Das ist nur Text ohne Kekse {oops');
+    page.on('dialog', () => { throw new Error('keine Rueckfrage erwartet'); });
+    await page.locator('#cookies-import').click();
+    await expect(page.locator('#io-msg')).toContainText('Kein JSON');
+    expect(await names(page)).toHaveLength(6);
+  });
+
+  test('Rueckfrage abgelehnt: nichts geaendert', async ({ page }) => {
+    await open(page);
+    await page.locator('#io-text').fill(JSON.stringify(IMPORT));
+    page.once('dialog', (d) => d.dismiss());
+    await page.locator('#cookies-import').click();
+    await expect(page.locator('#io-msg')).toContainText('abgebrochen');
+    expect(await names(page)).toHaveLength(6);
+  });
+
+  test('Export, Liste leeren, Import stellt sie wieder her', async ({ page }) => {
+    await open(page);
+    const before = await names(page);
+    await page.locator('#cookies-export').click();
+    await expect(page.locator('#io-msg')).toContainText('kopiert');
+    for (let i = 0; i < 6; i++) await page.locator('#cookie-list li').first().getByRole('button', { name: /löschen/ }).click();
+    expect(await names(page)).toHaveLength(0);
+    await page.locator('#io-text').fill('');
+    await page.locator('#cookies-import').click(); // Zwischenablage, leere Liste: keine Rueckfrage
+    await expect(page.locator('#io-msg')).toContainText('6 Sorten importiert');
+    expect(await names(page)).toEqual(before);
+  });
+});
+
+test('Standard: Jingle Bells, 4 Faecher; Altdaten (6 Faecher, klassisch) werden einmalig auf die neuen Standardwerte gestellt', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('backofen-app/v1', JSON.stringify({ slotCount: 6, soundId: 'klassisch', sound: true })); } });
+  await page.goto('/');
+  await expect(page.locator('.slot')).toHaveCount(4);
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
   await expect(page.locator('#sound-list input:checked')).toHaveValue('jinglebells');
+  // jetzt bewusst auf 6 Faecher und Klassisch stellen: bleibt nach dem Neuladen
+  await page.getByRole('button', { name: 'Mehr Fächer' }).click();
+  await page.getByRole('button', { name: 'Mehr Fächer' }).click();
+  await page.locator('#sound-list label', { hasText: 'Klassisch' }).click();
+  await page.reload();
+  await expect(page.locator('.slot')).toHaveCount(6);
+  await page.getByRole('button', { name: /Einstellungen/ }).click();
+  await expect(page.locator('#sound-list input:checked')).toHaveValue('klassisch');
 });

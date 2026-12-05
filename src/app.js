@@ -230,6 +230,44 @@ $('area-bottom').addEventListener('input', (e) => { state.areaBottom = Number(e.
 $('sound').addEventListener('change', (e) => { state.sound = e.target.checked; save(); tick(); });
 $('sound-test').addEventListener('click', () => { sound.unlock(); sound.play(); try { navigator.vibrate && navigator.vibrate(200); } catch { /* egal */ } });
 
+/* ---------- Export / Import der Keksliste ---------- */
+function ioMessage(text, isErr = false) { const m = $('io-msg'); m.textContent = text; m.classList.toggle('err', isErr); }
+const sortenText = (n) => `${n} ${n === 1 ? 'Sorte' : 'Sorten'}`;
+
+function importFrom(text) {
+  const cookies = L.parseCookieImport(text);
+  if (!cookies) { ioMessage('Kein JSON mit Keksen gefunden. Es wurde nichts geändert.', true); return; }
+  if (state.cookies.length && !confirm(`${sortenText(cookies.length)} importieren? Die aktuelle Liste (${sortenText(state.cookies.length)}) wird ersetzt.`)) {
+    ioMessage('Import abgebrochen.'); return;
+  }
+  update(L.replaceCookies(state, cookies)); renderSettings();
+  ioMessage(`${sortenText(cookies.length)} importiert.`);
+}
+
+// Zwischenablage-Zugriffe muessen direkt im Klick passieren (iOS), deshalb kein await davor.
+$('cookies-export').addEventListener('click', () => {
+  const json = L.exportCookies(state);
+  const box = $('io-text');
+  box.value = json;
+  const n = state.cookies.length;
+  const fallback = () => {
+    try { box.focus(); box.select(); box.setSelectionRange(0, json.length); if (document.execCommand('copy')) { ioMessage(`${sortenText(n)} in die Zwischenablage kopiert.`); return; } } catch { /* */ }
+    ioMessage('Kopieren nicht erlaubt. Der Text steht im Feld, bitte von Hand kopieren.', true);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(json).then(() => ioMessage(`${sortenText(n)} in die Zwischenablage kopiert.`), fallback);
+  } else fallback();
+});
+
+$('cookies-import').addEventListener('click', () => {
+  const typed = $('io-text').value;
+  if (typed.trim()) { importFrom(typed); return; }
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then((t) => { $('io-text').value = t; importFrom(t); },
+      () => ioMessage('Zwischenablage nicht lesbar. Bitte den Text in das Feld einfügen und noch einmal auf Importieren tippen.', true));
+  } else ioMessage('Bitte den Text in das Feld einfügen und auf Importieren tippen.', true);
+});
+
 $('cookie-add').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('new-name').value.trim();

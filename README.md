@@ -1,6 +1,6 @@
 # Backofen
 
-Webapp fuers iPad (und iPhone) neben dem Ofen: bis zu 12 Bleche (Standard 6) mit Stoppuhr und Sorte im Blick.
+Webapp fuers iPad (und iPhone) neben dem Ofen: bis zu 12 Bleche (Standard 4) mit Stoppuhr und Sorte im Blick.
 Alles laeuft im Browser, gespeichert wird im Browserstore (localStorage), kein Server noetig.
 
 **Live:** https://stewie-steward.github.io/backofen-app/
@@ -9,10 +9,12 @@ Alles laeuft im Browser, gespeichert wird im Browserstore (localStorage), kein S
 - Auf ein freies Fach tippen, Sorte waehlen: die Uhr laeuft. Anzeige `00:01:15 (00:05:00)` = bisher (Gesamtdauer der Sorte).
 - Ist die Dauer erreicht, wird das Fach rot, es piept und vibriert (wenn aktiviert); die Zeit zaehlt weiter.
 - Rechts neben der Zeit: **-** und **+** aendern bei einer Sorte das Soll (Gesamtdauer in Klammern) um 1 Minute, mindestens 1 Minute; die Ist-Zeit bleibt. Bei "Ohne Sorte" (kein Soll) verschieben sie die Ist-Zeit. Nur bei laufenden Faechern sichtbar.
-- Alarmton waehlbar in den Einstellungen (5 Toene: Klassisch, Jingle Bells, Stille Nacht als Spieluhr, Tuerklingel, Kuckuck), alle werden im Browser synthetisiert (keine Audiodateien).
+- Alarmton waehlbar in den Einstellungen (5 Toene: Jingle Bells (Standard), Klassisch, Stille Nacht als Spieluhr, Tuerklingel, Kuckuck), alle werden im Browser synthetisiert (keine Audiodateien).
 - Ton: wiederholt sich alle 8 s (max. 6x), bis man das Fach antippt. Einstellungen, "Ton testen" prueft Lautstaerke/Stummschaltung.
 - Auf ein laufendes Fach tippen: "Blech rausgenommen" oder "Timer neu starten".
 - Einstellungen: Anzahl Faecher, eigenes Backrohr-Bild (mit Bereichsreglern, damit die Faecher zu den Schienen passen), Keksliste mit Dauer.
+- Keksliste exportieren/importieren (Einstellungen, Keksliste): "Exportieren" kopiert Sorten und Dauer als JSON in die Zwischenablage (`{"app":"backofen","version":1,"cookies":[{"name":"Lebkuchen","duration":900}]}`, Dauer in Sekunden). "Importieren" liest das JSON aus dem Textfeld bzw. (bei leerem Feld) aus der Zwischenablage; alles ausser dem JSON wird ignoriert; die Liste wird nach Rueckfrage ersetzt. Ohne gueltiges JSON bleibt alles unveraendert.
+- Der Ton wird beim Laden und beim ersten Antippen nur lautlos entsperrt (kein Alarmton ausser bei einem fertigen Blech oder "Ton testen"/Ton-Auswahl).
 - Timer ueberleben Neuladen und Schliessen der App (es wird die Startzeit gespeichert).
 
 ## Aufs iPad / iPhone installieren
@@ -33,3 +35,6 @@ Kein Build-Schritt: reines HTML/CSS/ES-Module. `.github/workflows/ci.yml` testet
 
 ## Aufloesungstests
 `tests/resolutions.e2e.mjs` prueft iPad mini, 10.2", 10.9", Air 11", Pro 11", Pro 12.9"/13" ein Android-Tablet sowie iPhones (SE 3, 12 mini, 14, 16, 16 Pro, 14 Plus, 16 Pro Max) und ein Android-Handy, jeweils hoch und quer: kein Scrollen, Faecher im Bild und gross genug zum Tippen, Zeit ueberlappt nicht den Namen, Sortenname nicht abgeschnitten, Sortenwahl und Einstellungen passen auf den Bildschirm. Screenshots landen in `test-results/screens` (in CI als Artefakt).
+
+## Tests mit vielen Sorten
+`tests/many-cookies.e2e.mjs` laedt 100 Kekssorten (ueber den Import) und prueft auf iPad, iPhone und Handy quer, dass Sortenwahl und Einstellungen im Bild bleiben, scrollen, "Abbrechen"/"Fertig" sichtbar bleiben und die 100. Sorte startbar, bearbeitbar und loeschbar ist.

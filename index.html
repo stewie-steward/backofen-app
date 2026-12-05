@@ -32,7 +32,7 @@
     <form method="dialog" class="dlg">
       <h2 id="pick-title">Fach starten</h2>
       <div class="pick-grid" id="pick-grid"></div>
-      <div class="dlg-actions"><button value="cancel" class="btn">Abbrechen</button></div>
+      <div class="dlg-actions sticky"><button value="cancel" class="btn">Abbrechen</button></div>
     </form>
   </dialog>
 
@@ -58,7 +58,7 @@
         <h3>Anzahl Fächer</h3>
         <div class="stepper">
           <button class="btn" id="slots-minus" aria-label="Weniger Fächer">&minus;</button>
-          <output id="slots-count">6</output>
+          <output id="slots-count">4</output>
           <button class="btn" id="slots-plus" aria-label="Mehr Fächer">+</button>
         </div>
       </section>
@@ -85,6 +85,14 @@
           <label class="dur"><input id="new-sec" type="number" min="0" max="59" value="0" inputmode="numeric" aria-label="Sekunden"> s</label>
           <button class="btn primary" type="submit">Hinzufügen</button>
         </form>
+        <h3 class="sub">Export / Import</h3>
+        <p class="muted">Export kopiert die Keksliste (Sorten und Dauer) als JSON in die Zwischenablage. Import liest das JSON aus dem Feld bzw. der Zwischenablage, alles andere im Text wird ignoriert, und ersetzt die Liste.</p>
+        <div class="row">
+          <button class="btn" id="cookies-export" type="button">&#128203; Exportieren</button>
+          <button class="btn" id="cookies-import" type="button">&#128229; Importieren</button>
+        </div>
+        <textarea id="io-text" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="JSON zum Importieren oder Exportieren" placeholder="Zum Importieren hier das JSON einfügen und auf Importieren tippen. Bleibt das Feld leer, wird die Zwischenablage gelesen."></textarea>
+        <p id="io-msg" class="muted" role="status" aria-live="polite"></p>
       </section>
 
       <section>

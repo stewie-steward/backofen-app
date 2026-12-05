@@ -78,8 +78,8 @@ test('setSlotCount: Grenzen und Erhalt laufender Faecher', () => {
 });
 
 test('normalize repariert kaputte Daten', () => {
-  assert.equal(L.normalize(null).slots.length, 6);
-  assert.equal(L.normalize('muell').slotCount, 6);
+  assert.equal(L.normalize(null).slots.length, 4);
+  assert.equal(L.normalize('muell').slotCount, 4);
   const n = L.normalize({ slotCount: 3, slots: [{ startedAt: 'x' }, { startedAt: 5, total: -1, name: 7 }], cookies: [{ name: '', duration: 5 }, { name: 'A', duration: 10 }], areaTop: 999 });
   assert.equal(n.slots[0].startedAt, null);
   assert.equal(n.slots[1].total, null);
@@ -159,11 +159,95 @@ test('adjustTimer: Soll verlaengern macht ein fertiges Fach wieder laufend', () 
   assert.equal(L.slotStatus(st.slots[0], now), 'running');
 });
 
-test('soundId: Standard klassisch, unbekannte Werte werden repariert, gueltige bleiben', () => {
-  assert.equal(L.defaultState().soundId, 'klassisch');
-  assert.equal(L.normalize({ soundId: 'gibtsnicht' }).soundId, 'klassisch');
-  assert.equal(L.normalize({}).soundId, 'klassisch');
-  assert.equal(L.normalize({ soundId: 'kuckuck' }).soundId, 'kuckuck');
+test('soundId: Standard Jingle Bells (erster Ton der Liste), unbekannte Werte werden repariert, gueltige bleiben', () => {
+  assert.equal(S.DEFAULT_SOUND, S.SOUNDS[0].id);
+  assert.equal(L.defaultState().soundId, 'jinglebells');
+  assert.equal(L.normalize({ soundId: 'gibtsnicht' }).soundId, 'jinglebells');
+  assert.equal(L.normalize({}).soundId, 'jinglebells');
+  assert.equal(L.normalize({ version: 2, soundId: 'kuckuck' }).soundId, 'kuckuck');
+  assert.equal(L.normalize({ version: 2, soundId: 'klassisch' }).soundId, 'klassisch'); // bewusst gewaehlt (neue Version) bleibt
+});
+
+test('Standard: 4 Faecher', () => {
+  const d = L.defaultState();
+  assert.equal(d.slotCount, 4); assert.equal(d.slots.length, 4);
+});
+
+test('Migration alter Daten (ohne version): alte Standardwerte werden zu den neuen, eigene bleiben', () => {
+  // alter Standard: 6 Faecher, klassisch, Faecher 5/6 leer -> neu: 4 Faecher, Jingle Bells; laufende Faecher 1-4 bleiben
+  const run = { name: 'X', total: 600, startedAt: 5 };
+  const old = { slotCount: 6, soundId: 'klassisch', slots: [run, {}, {}, {}, {}, {}] };
+  const n = L.normalize(old);
+  assert.equal(n.slotCount, 4); assert.equal(n.soundId, 'jinglebells'); assert.equal(n.slots[0].startedAt, 5); assert.equal(n.version, 2);
+  assert.deepEqual(L.normalize(JSON.parse(JSON.stringify(n))), n); // einmalig: danach stabil
+  // Fach 5 laeuft: 6 Faecher bleiben (Ton wird trotzdem migriert)
+  const busy = L.normalize({ slotCount: 6, soundId: 'klassisch', slots: [{}, {}, {}, {}, run, {}] });
+  assert.equal(busy.slotCount, 6); assert.equal(busy.soundId, 'jinglebells');
+  // andere eigene Werte bleiben
+  const own = L.normalize({ slotCount: 8, soundId: 'kuckuck', slots: [] });
+  assert.equal(own.slotCount, 8); assert.equal(own.soundId, 'kuckuck');
+  // Nach der Migration bleibt eine bewusst gewaehlte Anzahl 6 / klassisch bestehen
+  const chosen = L.normalize({ version: 2, slotCount: 6, soundId: 'klassisch', slots: [] });
+  assert.equal(chosen.slotCount, 6); assert.equal(chosen.soundId, 'klassisch');
+  // ein neuer Nutzer ohne Daten
+  assert.equal(L.normalize(null).slotCount, 4);
+});
+
+test('Stilles WAV fuer das Entsperren ist wirklich still', () => {
+  const uri = S.silentWavUri();
+  assert.match(uri, /^data:audio\/wav;base64,/);
+  const bytes = Buffer.from(uri.split(',')[1], 'base64');
+  assert.equal(bytes.toString('latin1', 0, 4), 'RIFF');
+  assert.ok(bytes.subarray(44).every((b) => b === 0));
+});
+
+const sample = { app: 'backofen', version: 1, cookies: [{ name: 'Lebkuchen', duration: 900 }, { name: 'Zimtsterne', duration: 1200 }] };
+
+test('Export liefert JSON mit Name und Dauer, Import liest es wieder', () => {
+  const st = L.defaultState();
+  const json = L.exportCookies(st);
+  const back = JSON.parse(json);
+  assert.equal(back.cookies.length, st.cookies.length);
+  assert.deepEqual(Object.keys(back.cookies[0]).sort(), ['duration', 'name']);
+  const imp = L.parseCookieImport(json);
+  assert.deepEqual(imp.map((c) => [c.name, c.duration]), st.cookies.map((c) => [c.name, c.duration]));
+  assert.equal(new Set(imp.map((c) => c.id)).size, imp.length);
+});
+
+test('Import ignoriert alles ausser dem JSON', () => {
+  const j = JSON.stringify(sample);
+  const names = (t) => L.parseCookieImport(t).map((c) => c.name);
+  assert.deepEqual(names(`Hallo Welt, hier die Liste: ${j} Viele Gruesse {nicht json} ]`), ['Lebkuchen', 'Zimtsterne']);
+  assert.deepEqual(names('```json\n' + j + '\n```'), ['Lebkuchen', 'Zimtsterne']);
+  assert.deepEqual(names(`[Betreff] <b>${j}</b> }`), ['Lebkuchen', 'Zimtsterne']); // Klammern davor/danach
+  assert.deepEqual(names(JSON.stringify(sample.cookies)), ['Lebkuchen', 'Zimtsterne']); // reine Liste
+  assert.deepEqual(names('{"cookies":[{"name":"A } ] \\" B","duration":60}]}'), ['A } ] " B']); // Klammern in Strings
+  assert.deepEqual(names(`{"x":1} ${j}`), ['Lebkuchen', 'Zimtsterne']); // erstes JSON ohne Kekse wird uebersprungen
+});
+
+test('Import: ungueltige Eingaben ergeben null', () => {
+  for (const t of ['', '   ', 'kein json', '{kaputt', '{"cookies":[]}', '{"cookies":[{"name":"","duration":5}]}', '[1,2,3]', '{"cookies":"x"}', null, undefined, 42]) {
+    assert.equal(L.parseCookieImport(t), null, String(t));
+  }
+});
+
+test('Import bereinigt Eintraege: Name gekuerzt, Dauer begrenzt, kaputte weg, ids eindeutig', () => {
+  const imp = L.parseCookieImport(JSON.stringify({ cookies: [
+    { name: ' ' + 'x'.repeat(60) + ' ', duration: 5 * 60 }, { name: 'Zu lang', duration: 999999 }, { name: 'Null', duration: 0 }, { name: 7, duration: 5 },
+    { name: 'Text', duration: 'abc' }, null, { name: 'Mit id', duration: 61.9, id: 'dup' }, { name: 'Gleiche id', duration: 10, id: 'dup' }] }));
+  assert.deepEqual(imp.map((c) => c.name), ['x'.repeat(40), 'Zu lang', 'Mit id', 'Gleiche id']);
+  assert.equal(imp[1].duration, 999 * 60 + 59);
+  assert.equal(imp[2].duration, 61);
+  assert.equal(new Set(imp.map((c) => c.id)).size, 4);
+});
+
+test('Import mit 100 Sorten und Ersetzen der Liste', () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ name: `Sorte ${i + 1}`, duration: 60 + i }));
+  const imp = L.parseCookieImport(`vorab ${JSON.stringify({ cookies: many })} danach`);
+  assert.equal(imp.length, 100);
+  const st = L.replaceCookies(L.defaultState(), imp);
+  assert.equal(st.cookies.length, 100);
+  assert.equal(L.normalize(JSON.parse(JSON.stringify(st))).cookies.length, 100);
 });
 
 test('Alarmtoene: 5 Stueck, jeder hoerbar, 1-8 s lang, nicht uebersteuert, gueltiges WAV', () => {

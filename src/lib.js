@@ -1,7 +1,12 @@
 import { DEFAULT_SOUND, isSoundId } from './sounds.js';
+
+const LEGACY_SOUND = 'klassisch'; // bis Version 1 der Standardton
 // Reine Logik ohne DOM: gut testbar.
 export const MIN_SLOTS = 1;
 export const MAX_SLOTS = 12;
+export const DEFAULT_SLOTS = 4;      // Standardanzahl Faecher
+export const LEGACY_SLOTS = 6;       // bis Version 1 der Standard
+export const STATE_VERSION = 2;      // 2: Standard 4 Faecher und Jingle Bells
 export const STORAGE_KEY = 'backofen-app/v1';
 export const IMAGE_KEY = 'backofen-app/v1/image';
 
@@ -33,8 +38,9 @@ export function emptySlot() { return { name: null, total: null, startedAt: null 
 
 export function defaultState() {
   return {
-    slotCount: 6,
-    slots: Array.from({ length: 6 }, emptySlot),
+    version: STATE_VERSION,
+    slotCount: DEFAULT_SLOTS,
+    slots: Array.from({ length: DEFAULT_SLOTS }, emptySlot),
     cookies: DEFAULT_COOKIES.map((c) => ({ ...c })),
     areaTop: 8,      // Prozent der Bildhoehe, in dem die Faecher beginnen
     areaBottom: 8,   // Prozent Abstand unten
@@ -51,7 +57,16 @@ export function normalize(input) {
   const base = defaultState();
   const s = input && typeof input === 'object' ? input : {};
   const raw = Math.round(Number(s.slotCount));
-  const slotCount = clamp(Number.isFinite(raw) ? raw : base.slotCount, MIN_SLOTS, MAX_SLOTS);
+  let slotCount = clamp(Number.isFinite(raw) ? raw : base.slotCount, MIN_SLOTS, MAX_SLOTS);
+  let soundId = isSoundId(s.soundId) ? s.soundId : DEFAULT_SOUND;
+  // Einmalige Migration alter Daten (ohne version): Wer noch die alten Standardwerte hat (6 Faecher, klassischer Ton,
+  // die Faecher 5 und 6 leer), bekommt die neuen Standardwerte. Eigene Einstellungen bleiben unberuehrt.
+  if (!(s.version >= STATE_VERSION) && s.slotCount != null) {
+    const tail = Array.isArray(s.slots) ? s.slots.slice(DEFAULT_SLOTS) : [];
+    const idle = tail.every((o) => !o || typeof o !== 'object' || !Number.isFinite(o.startedAt));
+    if (slotCount === LEGACY_SLOTS && idle) slotCount = DEFAULT_SLOTS;
+    if (soundId === LEGACY_SOUND) soundId = DEFAULT_SOUND;
+  }
   const slots = Array.from({ length: slotCount }, (_, i) => {
     const o = Array.isArray(s.slots) ? s.slots[i] : null;
     if (!o || typeof o !== 'object' || !Number.isFinite(o.startedAt)) return emptySlot();
@@ -68,13 +83,14 @@ export function normalize(input) {
       .map((c, i) => ({ id: String(c.id || `c${i}-${c.name}`), name: c.name.trim(), duration: Math.floor(c.duration) }));
   }
   return {
+    version: STATE_VERSION,
     slotCount,
     slots,
     cookies,
     areaTop: clamp(Number.isFinite(s.areaTop) ? s.areaTop : base.areaTop, 0, 40),
     areaBottom: clamp(Number.isFinite(s.areaBottom) ? s.areaBottom : base.areaBottom, 0, 40),
     sound: s.sound !== false,
-    soundId: isSoundId(s.soundId) ? s.soundId : DEFAULT_SOUND,
+    soundId,
     hasImage: s.hasImage === true,
   };
 }
@@ -168,3 +184,71 @@ export function adjustTimer(state, index, deltaSeconds, now) {
   slots[index] = { ...slot, total: Math.max(MIN_TOTAL, slot.total + deltaSeconds) };
   return { ...state, slots };
 }
+
+/* ---------- Export / Import der Keksliste ---------- */
+export const MAX_NAME = 40;
+export const MAX_DURATION = 999 * 60 + 59; // wie die Eingabefelder: 999 min 59 s
+export const MAX_IMPORT_COOKIES = 1000;
+
+/** Keksliste als JSON-Text fuer die Zwischenablage, z.B.
+ *  {"app":"backofen","version":1,"cookies":[{"name":"Lebkuchen","duration":900}]}   (duration in Sekunden) */
+export function exportCookies(state) {
+  return JSON.stringify({ app: 'backofen', version: 1, cookies: state.cookies.map((c) => ({ name: c.name, duration: c.duration })) }, null, 2);
+}
+
+/** Findet im Text alle Teile, die wie JSON aussehen: ab jedem "{" oder "[" bis zur passenden schliessenden Klammer
+ *  (Anfuehrungszeichen und Escapes werden beachtet). Alles andere im Text wird ignoriert. */
+export function jsonCandidates(text) {
+  const out = [];
+  const src = String(text ?? '');
+  for (let i = 0; i < src.length; i++) {
+    const open = src[i];
+    if (open !== '{' && open !== '[') continue;
+    const stack = [open === '{' ? '}' : ']'];
+    let inStr = false; let esc = false; let j = i + 1;
+    for (; j < src.length && stack.length; j++) {
+      const ch = src[j];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') stack.push('}');
+      else if (ch === '[') stack.push(']');
+      else if (ch === stack[stack.length - 1]) stack.pop();
+      else if (ch === '}' || ch === ']') break; // falsch geschachtelt
+    }
+    if (!stack.length) {
+      try { out.push({ value: JSON.parse(src.slice(i, j)), start: i, end: j }); i = j - 1; } catch { /* kein gueltiges JSON, weitersuchen */ }
+    }
+  }
+  return out;
+}
+
+/** Macht aus einem importierten Wert eine gueltige Keksliste (oder []). Unbrauchbare Eintraege fallen weg. */
+export function cookiesFromJson(value) {
+  const list = Array.isArray(value) ? value : value && typeof value === 'object' && Array.isArray(value.cookies) ? value.cookies : null;
+  if (!list) return [];
+  const used = new Set();
+  const out = [];
+  for (const c of list.slice(0, MAX_IMPORT_COOKIES)) {
+    if (!c || typeof c !== 'object' || typeof c.name !== 'string') continue;
+    const name = c.name.trim().slice(0, MAX_NAME);
+    const d = Number(c.duration);
+    if (!name || !Number.isFinite(d) || d < 1) continue;
+    let id = typeof c.id === 'string' && c.id && !used.has(c.id) ? c.id : '';
+    for (let n = out.length; !id || used.has(id); n++) id = `i${n}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+    used.add(id);
+    out.push({ id, name, duration: Math.min(MAX_DURATION, Math.floor(d)) });
+  }
+  return out;
+}
+
+/** Liest beliebigen Text (auch mit Geschwaetz davor und danach, Markdown-Zaeunen usw.): Alles ausser dem JSON wird ignoriert.
+ *  Gibt die Keksliste des ersten JSON-Teils mit mindestens einer gueltigen Sorte zurueck, sonst null. */
+export function parseCookieImport(text) {
+  for (const c of jsonCandidates(text)) {
+    const cookies = cookiesFromJson(c.value);
+    if (cookies.length) return cookies;
+  }
+  return null;
+}
+
+export function replaceCookies(state, cookies) { return { ...state, cookies }; }
