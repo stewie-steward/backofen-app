@@ -6,7 +6,7 @@ export const MIN_SLOTS = 1;
 export const MAX_SLOTS = 12;
 export const DEFAULT_SLOTS = 4;      // Standardanzahl Faecher
 export const LEGACY_SLOTS = 6;       // bis Version 1 der Standard
-export const STATE_VERSION = 2;      // 2: Standard 4 Faecher und Jingle Bells
+export const STATE_VERSION = 2;      // 2: Standard 4 Faecher und Jingle Bells (steuert nur die einmalige Migration; neue Felder brauchen keine Version)
 export const STORAGE_KEY = 'backofen-app/v1';
 export const IMAGE_KEY = 'backofen-app/v1/image';
 
@@ -44,13 +44,21 @@ export function defaultState() {
     cookies: DEFAULT_COOKIES.map((c) => ({ ...c })),
     areaTop: 8,      // Prozent der Bildhoehe, in dem die Faecher beginnen
     areaBottom: 8,   // Prozent Abstand unten
-    sound: true,
+    sound: true,     // Signalton (Audio)
+    vibrate: true,   // Vibration, unabhaengig vom Ton
+    hue: null,       // Farbton 0..359, null = Standard (Orange)
     soundId: DEFAULT_SOUND,
     hasImage: false,
   };
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** Farbton 0..359 (ganzzahlig) oder null (= Standard Orange). */
+export function normalizeHue(h) {
+  if (h == null || h === '' || !Number.isFinite(Number(h))) return null;
+  return ((Math.round(Number(h)) % 360) + 360) % 360;
+}
 
 /** Macht beliebige (auch alte/kaputte) gespeicherte Daten zu einem gueltigen State. */
 export function normalize(input) {
@@ -90,6 +98,9 @@ export function normalize(input) {
     areaTop: clamp(Number.isFinite(s.areaTop) ? s.areaTop : base.areaTop, 0, 40),
     areaBottom: clamp(Number.isFinite(s.areaBottom) ? s.areaBottom : base.areaBottom, 0, 40),
     sound: s.sound !== false,
+    // Altdaten: "Signalton und Vibration" war ein gemeinsamer Schalter, die Vibration folgt deshalb dem Ton
+    vibrate: typeof s.vibrate === 'boolean' ? s.vibrate : s.sound !== false,
+    hue: normalizeHue(s.hue),
     soundId,
     hasImage: s.hasImage === true,
   };
@@ -252,3 +263,45 @@ export function parseCookieImport(text) {
 }
 
 export function replaceCookies(state, cookies) { return { ...state, cookies }; }
+
+/* ---------- Farbschema ---------- */
+export const DEFAULT_HUE = 30; // Orange: Farbton des Standard-Akzents (#ff9f43)
+
+export function hslToRgb(h, sat, light) { // h 0..360, sat/light 0..100 -> [r,g,b] 0..255
+  const s = sat / 100; const l = light / 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
+export const rgbToHex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+export function luminance(rgb) {
+  const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Alle Farbvariablen fuer einen Farbton (null = Standard: dann gelten die Werte aus style.css).
+ *  Der Akzent wird so hell gewaehlt, dass die dunkle Schrift darauf (Primaerknoepfe) mindestens Kontrast 7 hat. */
+export function themeColors(hue) {
+  const h = normalizeHue(hue);
+  if (h == null) return null;
+  const base = (h - 6 + 360) % 360; // Braun-Grundton leicht zum Akzent versetzt, wie im Standard (24 zu 30)
+  const onAccent = hslToRgb(h, 70, 9);
+  let light = 63; let accent = hslToRgb(h, 100, light);
+  while (light < 90 && contrast(accent, onAccent) < 7) { light += 1; accent = hslToRgb(h, 100, light); }
+  return {
+    '--bg': rgbToHex(hslToRgb(base, 29, 9)),
+    '--panel': rgbToHex(hslToRgb(base, 24, 13)),
+    '--line': rgbToHex(hslToRgb(base, 22, 24)),
+    '--ink': rgbToHex(hslToRgb(base, 50, 93)),
+    '--muted': rgbToHex(hslToRgb(base, 19, 65)),
+    '--accent': rgbToHex(accent),
+    '--on-accent': rgbToHex(onAccent),
+    '--on-accent-sub': rgbToHex(hslToRgb(h, 55, 22)),
+    '--slot-bg': `rgba(${hslToRgb(base, 50, 6).join(', ')}, .62)`,
+  };
+}

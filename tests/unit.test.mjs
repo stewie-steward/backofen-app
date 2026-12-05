@@ -271,3 +271,56 @@ test('Alarmtoene: 5 Stueck, jeder hoerbar, 1-8 s lang, nicht uebersteuert, guelt
   }
   assert.equal(sums.size, 5); // alle klingen verschieden
 });
+
+/* ---------- Vibration getrennt vom Ton, Farbton ---------- */
+test('vibrate folgt bei Altdaten dem Ton, sonst eigener Wert', () => {
+  assert.equal(L.defaultState().vibrate, true);
+  assert.equal(L.normalize({ slotCount: 4, sound: false }).vibrate, false); // alter gemeinsamer Schalter aus
+  assert.equal(L.normalize({ slotCount: 4, sound: true }).vibrate, true);
+  assert.equal(L.normalize({ sound: false, vibrate: true }).vibrate, true);  // getrennt
+  assert.equal(L.normalize({ sound: true, vibrate: false }).sound, true);
+  assert.equal(L.normalize({ sound: true, vibrate: false }).vibrate, false);
+  assert.equal(L.normalize(null).vibrate, true);
+});
+
+test('normalizeHue: Standard ist null, sonst 0..359', () => {
+  assert.equal(L.defaultState().hue, null);
+  assert.equal(L.normalizeHue(null), null);
+  assert.equal(L.normalizeHue(undefined), null);
+  assert.equal(L.normalizeHue('abc'), null);
+  assert.equal(L.normalizeHue(''), null);
+  assert.equal(L.normalizeHue(0), 0);
+  assert.equal(L.normalizeHue(215.4), 215);
+  assert.equal(L.normalizeHue(360), 0);
+  assert.equal(L.normalizeHue(-30), 330);
+  assert.equal(L.normalize({ hue: 200 }).hue, 200);
+  assert.equal(L.normalize({ hue: 'x' }).hue, null);
+});
+
+test('themeColors: Standard liefert nichts (CSS-Werte gelten), sonst alle Variablen', () => {
+  assert.equal(L.themeColors(null), null);
+  const c = L.themeColors(215);
+  for (const k of ['--bg', '--panel', '--line', '--ink', '--muted', '--accent', '--on-accent', '--on-accent-sub', '--slot-bg']) assert.ok(c[k], k);
+  assert.match(c['--accent'], /^#[0-9a-f]{6}$/);
+  assert.notEqual(c['--accent'], L.themeColors(30)['--accent']);
+});
+
+test('hslToRgb stimmt mit dem Standard-Orange ueberein', () => {
+  const [r, g, b] = L.hslToRgb(30, 100, 63);
+  assert.ok(Math.abs(r - 255) <= 2 && Math.abs(g - 159) <= 4 && Math.abs(b - 67) <= 6, `${r},${g},${b}`);
+});
+
+test('Farbschema: bei jedem der 360 Farbtoene bleibt alles lesbar (Kontrast)', () => {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  for (let h = 0; h < 360; h++) {
+    const c = L.themeColors(h);
+    const at = (a, b) => L.contrast(rgb(c[a]), rgb(c[b]));
+    assert.ok(at('--accent', '--on-accent') >= 7, `h=${h}: Schrift auf Akzent ${at('--accent', '--on-accent').toFixed(2)}`);
+    assert.ok(at('--ink', '--bg') >= 12, `h=${h}: Text auf Hintergrund`);
+    assert.ok(at('--ink', '--panel') >= 10, `h=${h}: Text auf Panel`);
+    assert.ok(at('--muted', '--panel') >= 4.5, `h=${h}: gedaempfter Text auf Panel ${at('--muted', '--panel').toFixed(2)}`);
+    assert.ok(at('--muted', '--bg') >= 4.5, `h=${h}: gedaempfter Text auf Hintergrund`);
+    assert.ok(at('--accent', '--panel') >= 4.5, `h=${h}: Akzent (Ueberschriften) auf Panel`);
+    assert.ok(at('--on-accent-sub', '--accent') >= 3, `h=${h}: Zusatztext auf Akzent ${at('--on-accent-sub', '--accent').toFixed(2)}`);
+  }
+});

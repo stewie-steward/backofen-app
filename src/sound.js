@@ -3,22 +3,29 @@ import { wavDataUri, silentWavUri, synthesize, DEFAULT_SOUND } from './sounds.js
 // Signalton: Web Audio plus <audio>-Fallback (letzteres wird vom iOS-Stummschalter nicht blockiert).
 // Browser erlauben Ton erst nach einer Beruehrung und sperren ihn nach Unterbrechungen (Display aus, App im Hintergrund)
 // wieder. Deshalb wird bei JEDER Beruehrung neu entsperrt, nicht nur einmal.
+// Ist der Signalton ausgeschaltet (setEnabled(false)), greift die Seite gar nicht auf Audio zu: kein AudioContext, kein
+// Audio-Element, keine Audio-Sitzung. Sonst wuerde iOS z.B. Spotify unterbrechen. Beim Ausschalten wird alles wieder freigegeben.
 // Das Entsperren ist lautlos: Das Audio-Element spielt dabei nur eine Sekunde Stille (nie den Alarm), und ein Alarm,
 // der noch nicht klingen durfte, wird nicht aufgeschoben und beim ersten Antippen nachgeholt (er wiederholt sich ohnehin).
 
 export function createSound() {
   let ctx = null; let el = null; let unlocked = false; let primed = false; let soundId = DEFAULT_SOUND;
+  let enabled = true;
   let elSound = null; // welcher Alarm gerade als Quelle des Elements gesetzt ist (null = Stille)
   const listeners = new Set();
   const emit = () => listeners.forEach((f) => f(unlocked));
 
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* nicht unterstuetzt */ }
+  // Die Audio-Sitzung wird erst beim ersten Entsperren auf 'playback' gestellt (nie beim Laden und nie bei ausgeschaltetem Ton).
+  let sessionSet = false;
+  const setSession = (type) => { try { if (navigator.audioSession) { navigator.audioSession.type = type; sessionSet = type !== 'auto'; } } catch { /* nicht unterstuetzt */ } };
 
   function getCtx() {
+    if (!enabled) return null;
     if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; } }
     return ctx;
   }
   function getEl() {
+    if (!enabled) return null;
     if (!el) { try { el = new Audio(silentWavUri()); el.preload = 'auto'; } catch { el = null; } }
     return el;
   }
@@ -36,6 +43,8 @@ export function createSound() {
 
   /** In einer Beruehrung aufrufen: entsperrt Web Audio und das Audio-Element. */
   function unlock() {
+    if (!enabled) return;
+    setSession('playback');
     const c = getCtx();
     if (c) {
       try {
@@ -85,6 +94,7 @@ export function createSound() {
 
   /** Spielt den Alarm. Bevorzugt das Audio-Element (stummschalter-fest), sonst Web Audio. */
   function play() {
+    if (!enabled) return;
     const a = primed ? getEl() : null; // das Element erst nach dem Entsperren (lautlos) benutzen, nie vorher mit dem Alarm anfassen
     let viaEl = false;
     if (a) {
@@ -100,5 +110,22 @@ export function createSound() {
     if (!viaEl) beepWebAudio();
   }
 
-  return { unlock, play, setSound, isUnlocked: () => unlocked, onChange: (f) => { listeners.add(f); } };
+  /** Schaltet den Ton ein oder aus. Aus: alle Audio-Objekte werden freigegeben, bis zum naechsten Einschalten wird nichts mehr angelegt. */
+  function setEnabled(on) {
+    on = !!on;
+    if (on === enabled) return;
+    enabled = on;
+    const wasUnlocked = unlocked;
+    if (on) return; // entsperrt wird wieder bei der naechsten Beruehrung (unlock)
+    if (el) {
+      try { el.pause(); el.removeAttribute('src'); el.load && el.load(); } catch { /* */ }
+      el = null;
+    }
+    if (ctx) { try { ctx.close && ctx.close().catch(() => {}); } catch { /* */ } ctx = null; }
+    unlocked = false; primed = false; elSound = null;
+    if (sessionSet) setSession('auto');
+    if (wasUnlocked) emit();
+  }
+
+  return { unlock, play, setSound, setEnabled, isEnabled: () => enabled, isUnlocked: () => unlocked, onChange: (f) => { listeners.add(f); } };
 }
